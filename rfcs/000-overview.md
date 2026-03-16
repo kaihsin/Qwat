@@ -193,9 +193,9 @@ These apply to every phase:
 | [003-hero-system](003-hero-system.md) | Hero System — abilities & selection | Draft |
 | [004-bots-singleplayer](004-bots-singleplayer.md) | Bots & Singleplayer Loop | Draft |
 | [005-landing-settings](005-landing-settings.md) | Landing Page & Settings | Draft |
-| [006-multiplayer](006-multiplayer.md) | Multiplayer (lightyear) | Draft |
-| [007-polish-content](007-polish-content.md) | Polish & Content | Draft |
-| [008-key-bindings](008-key-bindings.md) | Key Bindings | Draft |
+| [006-key-bindings](006-key-bindings.md) | Key Bindings | Draft |
+| [007-multiplayer](007-multiplayer.md) | Multiplayer (lightyear) | Draft |
+| [008-polish-content](008-polish-content.md) | Polish & Content | Draft |
 
 ---
 
