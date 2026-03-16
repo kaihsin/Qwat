@@ -23,9 +23,11 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InputState>()
-            .insert_resource(CursorLocked(true))
+            .insert_resource(CursorLocked(false))
             .add_systems(Startup, setup_cursor)
-            .add_systems(OnEnter(AppState::InGame), reset_input_state)
+            .add_systems(OnEnter(AppState::InGame), (reset_input_state, lock_cursor_on_enter))
+            .add_systems(OnEnter(AppState::Paused), (reset_input_state, unlock_cursor_on_pause))
+            .add_systems(OnEnter(AppState::MainMenu), unlock_cursor_on_menu)
             .add_systems(PreUpdate, gather_input.run_if(in_state(AppState::InGame)))
             .add_systems(Update, toggle_cursor_lock.run_if(in_state(AppState::InGame)))
             .add_systems(Update, enforce_cursor_state)
@@ -79,6 +81,21 @@ fn enforce_cursor_state(
     if options.grab_mode != expected_grab || options.visible == locked.0 {
         apply_cursor(&mut options, locked.0);
     }
+}
+
+fn lock_cursor_on_enter(mut locked: ResMut<CursorLocked>, mut opts: Query<&mut CursorOptions>) {
+    locked.0 = true;
+    if let Ok(mut o) = opts.single_mut() { apply_cursor(&mut o, true); }
+}
+
+fn unlock_cursor_on_pause(mut locked: ResMut<CursorLocked>, mut opts: Query<&mut CursorOptions>) {
+    locked.0 = false;
+    if let Ok(mut o) = opts.single_mut() { apply_cursor(&mut o, false); }
+}
+
+fn unlock_cursor_on_menu(mut locked: ResMut<CursorLocked>, mut opts: Query<&mut CursorOptions>) {
+    locked.0 = false;
+    if let Ok(mut o) = opts.single_mut() { apply_cursor(&mut o, false); }
 }
 
 /// When the player's Respawning component is removed (respawn complete), reset camera pitch.
