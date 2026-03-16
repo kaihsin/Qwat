@@ -2,6 +2,7 @@ use avian3d::prelude::*;
 use bevy::ecs::message::MessageReader;
 use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass};
+use crate::AppState;
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
 use crate::heroes::HeroInstance;
@@ -32,7 +33,7 @@ impl Plugin for UiPlugin {
             .init_resource::<HitIndicators>()
             .add_systems(PreStartup, disable_auto_egui_context)
             .add_systems(Update, (tick_hit_marker, tick_hit_indicators))
-            .add_systems(EguiPrimaryContextPass, draw_hud);
+            .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)));
     }
 }
 

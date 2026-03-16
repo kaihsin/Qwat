@@ -7,6 +7,7 @@ pub mod projectile;
 use damage::{apply_damage_system, DamageEvent, DeathEvent};
 use hitscan::{fire_hitscan, tick_weapon};
 use projectile::{move_projectiles, setup_projectile_assets};
+use crate::AppState;
 
 pub struct WeaponsPlugin;
 
@@ -19,7 +20,7 @@ impl Plugin for WeaponsPlugin {
                 tick_weapon,
                 fire_hitscan,
                 apply_damage_system,
-            ).chain())
-            .add_systems(Update, move_projectiles);
+            ).chain().run_if(in_state(AppState::InGame)))
+            .add_systems(Update, move_projectiles.run_if(in_state(AppState::InGame)));
     }
 }

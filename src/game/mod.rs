@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::player::controller::Player;
 use crate::weapons::damage::{DeathEvent, Health, SpawnShield};
+use crate::AppState;
 
 // ── Team ─────────────────────────────────────────────────────────────────────
 
@@ -128,7 +129,8 @@ impl Plugin for GamePlugin {
             .add_systems(PostStartup, register_entities)
             .add_systems(
                 Update,
-                (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed),
+                (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed)
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }

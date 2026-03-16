@@ -10,6 +10,7 @@ use camera::{update_camera_pitch, PlayerCamera};
 use controller::{move_player, spawn_player, update_grounded, update_player_yaw, Player};
 use input::{gather_input, MouseSettings};
 use crate::game::Respawning;
+use crate::AppState;
 
 pub use input::InputState;
 
@@ -25,18 +26,19 @@ impl Plugin for PlayerPlugin {
             .init_resource::<MouseSettings>()
             .insert_resource(CursorLocked(true))
             .add_systems(Startup, (spawn_player, setup_cursor))
-            .add_systems(PreUpdate, gather_input)
-            .add_systems(Update, toggle_cursor_lock)
+            .add_systems(PreUpdate, gather_input.run_if(in_state(AppState::InGame)))
+            .add_systems(Update, toggle_cursor_lock.run_if(in_state(AppState::InGame)))
             .add_systems(Update, enforce_cursor_state)
             // Yaw and pitch are frame-rate-driven for smooth look
-            .add_systems(Update, (update_player_yaw, update_camera_pitch))
-            .add_systems(Update, reset_camera_on_respawn)
+            .add_systems(Update, (update_player_yaw, update_camera_pitch).run_if(in_state(AppState::InGame)))
+            .add_systems(Update, reset_camera_on_respawn.run_if(in_state(AppState::InGame)))
             // Movement runs on the fixed physics tick
             .add_systems(
                 FixedUpdate,
                 (update_grounded, move_player)
                     .chain()
-                    .before(PhysicsSystems::StepSimulation),
+                    .before(PhysicsSystems::StepSimulation)
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }

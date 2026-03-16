@@ -11,11 +11,20 @@ mod player;
 mod ui;
 mod weapons;
 
+#[derive(States, Default, Clone, Eq, PartialEq, Debug, Hash)]
+pub enum AppState {
+    #[default]
+    MainMenu,
+    InGame,
+    Paused,
+}
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(PhysicsPlugins::default())
         .add_plugins(EguiPlugin::default())
+        .init_state::<AppState>()
         .add_plugins(player::PlayerPlugin)
         .add_plugins(map::MapPlugin)
         .add_plugins(ui::UiPlugin)
