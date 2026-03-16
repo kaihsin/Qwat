@@ -8,6 +8,8 @@ bevy = "0.18"
 avian3d = "0.5"
 bevy_egui = "0.39"
 serde = { version = "1", features = ["derive"] }
+ron  = "0.9"
+dirs = "6"
 
 # Enable optimizations for dependencies in debug builds
 [profile.dev.package."*"]

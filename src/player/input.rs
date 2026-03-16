@@ -22,24 +22,12 @@ pub struct InputState {
     pub ability_q: bool,
 }
 
-/// Mouse sensitivity settings.
-#[derive(Resource)]
-pub struct MouseSettings {
-    pub sensitivity: f32,
-}
-
-impl Default for MouseSettings {
-    fn default() -> Self {
-        Self { sensitivity: 0.0010 }
-    }
-}
-
 /// Gather raw input into `InputState` each frame.
 pub fn gather_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     mouse_motion: Res<AccumulatedMouseMotion>,
-    settings: Res<MouseSettings>,
+    settings: Res<crate::settings::GameSettings>,
     mut input: ResMut<InputState>,
 ) {
     // Reset per-frame fields (jump is NOT reset here — consumed in move_player)
@@ -61,8 +49,8 @@ pub fn gather_input(
     }
 
     // Mouse look — AccumulatedMouseMotion sums all deltas for this frame
-    input.yaw_delta = -mouse_motion.delta.x * settings.sensitivity;
-    input.pitch_delta = -mouse_motion.delta.y * settings.sensitivity;
+    input.yaw_delta = -mouse_motion.delta.x * settings.mouse_sensitivity;
+    input.pitch_delta = -mouse_motion.delta.y * settings.mouse_sensitivity;
 
     // Fire
     input.fire_primary = mouse_buttons.pressed(MouseButton::Left);

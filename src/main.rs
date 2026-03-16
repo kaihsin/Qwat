@@ -8,6 +8,7 @@ mod heroes;
 use heroes::HeroesPlugin;
 mod map;
 mod player;
+mod settings;
 mod ui;
 mod weapons;
 
@@ -25,6 +26,7 @@ fn main() {
         .add_plugins(PhysicsPlugins::default())
         .add_plugins(EguiPlugin::default())
         .init_state::<AppState>()
+        .add_plugins(settings::SettingsPlugin)
         .add_plugins(player::PlayerPlugin)
         .add_plugins(map::MapPlugin)
         .add_plugins(ui::UiPlugin)

@@ -8,7 +8,7 @@ pub mod input;
 
 use camera::{update_camera_pitch, PlayerCamera};
 use controller::{move_player, spawn_player, update_grounded, update_player_yaw, Player};
-use input::{gather_input, MouseSettings};
+use input::gather_input;
 use crate::game::Respawning;
 use crate::AppState;
 
@@ -23,7 +23,6 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InputState>()
-            .init_resource::<MouseSettings>()
             .insert_resource(CursorLocked(true))
             .add_systems(Startup, (spawn_player, setup_cursor))
             .add_systems(PreUpdate, gather_input.run_if(in_state(AppState::InGame)))
