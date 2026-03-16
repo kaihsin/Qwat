@@ -195,6 +195,7 @@ These apply to every phase:
 | [005-landing-settings](005-landing-settings.md) | Landing Page & Settings | Draft |
 | [006-multiplayer](006-multiplayer.md) | Multiplayer (lightyear) | Draft |
 | [007-polish-content](007-polish-content.md) | Polish & Content | Draft |
+| [008-key-bindings](008-key-bindings.md) | Key Bindings | Draft |
 
 ---
 
