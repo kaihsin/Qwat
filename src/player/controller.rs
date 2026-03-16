@@ -1,6 +1,5 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
-use bevy_egui::PrimaryEguiContext;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
 use crate::heroes::instance::HeroInstance;
 use crate::heroes::roster::soldier::SOLDIER;
@@ -34,7 +33,8 @@ impl Default for Player {
 pub struct Grounded(pub bool);
 
 /// Spawn the player with a physics capsule and a child camera.
-pub fn spawn_player(mut commands: Commands) {
+pub fn spawn_player(mut commands: Commands, existing: Query<(), With<Player>>) {
+    if !existing.is_empty() { return; } // already spawned (e.g. resuming from Paused)
     commands
         .spawn((
             (
@@ -85,7 +85,6 @@ pub fn spawn_player(mut commands: Commands) {
             parent.spawn((
                 Camera3d::default(),
                 PlayerCamera::default(),
-                PrimaryEguiContext,
                 Transform::from_xyz(0.0, EYE_HEIGHT, 0.0),
             ));
         });

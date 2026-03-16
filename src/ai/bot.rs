@@ -22,7 +22,9 @@ pub fn spawn_bots(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     spawn_points: Query<(&SpawnPoint, &Transform)>,
+    existing: Query<(), (With<GameWorld>, With<BotController>)>,
 ) {
+    if !existing.is_empty() { return; }
     let bot_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.9, 0.4, 0.1),
         ..default()

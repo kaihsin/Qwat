@@ -1,7 +1,8 @@
 use avian3d::prelude::*;
 use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
-use bevy_egui::{egui, EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass};
+use bevy::camera::visibility::RenderLayers;
+use bevy_egui::{egui, EguiContext, EguiContexts, EguiPrimaryContextPass, PrimaryEguiContext};
 use crate::AppState;
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
@@ -27,6 +28,10 @@ pub struct HitIndicatorEntry {
 #[derive(Resource, Default)]
 pub struct HitIndicators(pub Vec<HitIndicatorEntry>);
 
+/// Marker for the persistent UI camera that carries the egui context.
+#[derive(Component)]
+struct UiCamera;
+
 #[derive(Resource, Default)]
 pub struct ShowSettings(pub bool);
 
@@ -39,7 +44,9 @@ impl Plugin for UiPlugin {
             .init_resource::<HitIndicators>()
             .init_resource::<ShowSettings>()
             .init_resource::<SettingsDraft>()
-            .add_systems(PreStartup, disable_auto_egui_context)
+            .add_systems(Startup, spawn_ui_camera)
+            .add_systems(OnEnter(AppState::MainMenu), ui_camera_enter_menu)
+            .add_systems(OnEnter(AppState::InGame), ui_camera_enter_ingame)
             .add_systems(Update, (tick_hit_marker, tick_hit_indicators).run_if(in_state(AppState::InGame)))
             .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)))
             .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)))
@@ -49,8 +56,35 @@ impl Plugin for UiPlugin {
     }
 }
 
-fn disable_auto_egui_context(mut settings: ResMut<EguiGlobalSettings>) {
-    settings.auto_create_primary_context = false;
+
+/// Spawn a persistent camera used solely as the egui rendering target.
+/// Layer 15 is unused by game geometry, so this camera renders nothing in 3D.
+/// It sits at order 1, after the player camera (order 0), and composites egui on top.
+fn spawn_ui_camera(mut commands: Commands) {
+    commands.spawn((
+        Camera3d::default(),
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::Custom(Color::BLACK),
+            ..default()
+        },
+        RenderLayers::layer(15),
+        EguiContext::default(),
+        PrimaryEguiContext,
+        UiCamera,
+    ));
+}
+
+fn ui_camera_enter_menu(mut q: Query<&mut Camera, With<UiCamera>>) {
+    if let Ok(mut cam) = q.single_mut() {
+        cam.clear_color = ClearColorConfig::Custom(Color::BLACK);
+    }
+}
+
+fn ui_camera_enter_ingame(mut q: Query<&mut Camera, With<UiCamera>>) {
+    if let Ok(mut cam) = q.single_mut() {
+        cam.clear_color = ClearColorConfig::None;
+    }
 }
 
 fn tick_hit_marker(

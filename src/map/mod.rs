@@ -12,7 +12,9 @@ pub fn spawn_test_map(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    existing: Query<(), With<GameWorld>>,
 ) {
+    if !existing.is_empty() { return; }
     let grass_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.22, 0.48, 0.18),
         ..default()
@@ -141,7 +143,8 @@ fn spawn_wall(
     ));
 }
 
-pub fn spawn_lights(mut commands: Commands) {
+pub fn spawn_lights(mut commands: Commands, existing: Query<(), With<GameWorld>>) {
+    if !existing.is_empty() { return; }
     commands.spawn((
         GameWorld,
         DirectionalLight {

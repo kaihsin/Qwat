@@ -154,17 +154,21 @@ impl Plugin for GamePlugin {
                 (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed)
                     .run_if(in_state(AppState::InGame)),
             )
-            .add_systems(OnExit(AppState::InGame), despawn_game_world);
+            // Despawn only when returning to MainMenu (covers both InGame→Menu and Paused→Menu).
+            .add_systems(OnEnter(AppState::MainMenu), despawn_game_world);
     }
 }
 
 // ── Systems ───────────────────────────────────────────────────────────────────
 
 fn reset_match_state(
+    game_world: Query<(), With<GameWorld>>,
     mut scoreboard: ResMut<Scoreboard>,
     mut match_state: ResMut<MatchState>,
     mut kill_feed: ResMut<KillFeed>,
 ) {
+    // Skip reset when resuming from Paused (world entities still alive).
+    if !game_world.is_empty() { return; }
     *scoreboard = Scoreboard::default();
     *match_state = MatchState::default();
     *kill_feed = KillFeed::default();
