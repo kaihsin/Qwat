@@ -9,11 +9,6 @@
   append an `## Implementation Plan` section (following the `superpowers:writing-plans`
   format) to the RFC file before moving to execution.
 
-## Git Commits
-
-- **No co-author attribution.** Do not add `Co-Authored-By: Claude` or any
-  AI attribution lines to commit messages.
-
 ## Review Loops
 
 - **Maximum 2 review rounds.** When running automated spec or plan review
