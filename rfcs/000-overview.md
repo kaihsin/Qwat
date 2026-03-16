@@ -192,8 +192,9 @@ These apply to every phase:
 | [002-combat-core](002-combat-core.md) | Combat Core — shooting & damage | Draft |
 | [003-hero-system](003-hero-system.md) | Hero System — abilities & selection | Draft |
 | [004-bots-singleplayer](004-bots-singleplayer.md) | Bots & Singleplayer Loop | Draft |
-| [005-multiplayer](005-multiplayer.md) | Multiplayer (lightyear) | Draft |
-| [006-polish-content](006-polish-content.md) | Polish & Content | Draft |
+| [005-landing-settings](005-landing-settings.md) | Landing Page & Settings | Draft |
+| [006-multiplayer](006-multiplayer.md) | Multiplayer (lightyear) | Draft |
+| [007-polish-content](007-polish-content.md) | Polish & Content | Draft |
 
 ---
 
