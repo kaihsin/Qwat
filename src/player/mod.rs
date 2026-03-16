@@ -7,8 +7,8 @@ pub mod controller;
 pub mod input;
 
 use camera::{update_camera_pitch, PlayerCamera};
-use controller::{move_player, spawn_player, update_grounded, update_player_yaw, Player};
-use input::gather_input;
+use controller::{move_player, update_grounded, update_player_yaw, Player};
+use input::{gather_input, reset_input_state};
 use crate::game::Respawning;
 use crate::AppState;
 
@@ -24,7 +24,8 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InputState>()
             .insert_resource(CursorLocked(true))
-            .add_systems(Startup, (spawn_player, setup_cursor))
+            .add_systems(Startup, setup_cursor)
+            .add_systems(OnEnter(AppState::InGame), reset_input_state)
             .add_systems(PreUpdate, gather_input.run_if(in_state(AppState::InGame)))
             .add_systems(Update, toggle_cursor_lock.run_if(in_state(AppState::InGame)))
             .add_systems(Update, enforce_cursor_state)

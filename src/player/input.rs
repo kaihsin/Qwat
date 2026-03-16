@@ -22,6 +22,11 @@ pub struct InputState {
     pub ability_q: bool,
 }
 
+/// Reset input state when entering InGame (clears any stale held-key state).
+pub fn reset_input_state(mut input: ResMut<InputState>) {
+    *input = InputState::default();
+}
+
 /// Gather raw input into `InputState` each frame.
 pub fn gather_input(
     keyboard: Res<ButtonInput<KeyCode>>,

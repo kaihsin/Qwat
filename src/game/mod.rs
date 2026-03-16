@@ -3,6 +3,10 @@ use bevy::ecs::message::MessageReader;
 use bevy::prelude::*;
 
 use crate::player::controller::Player;
+use crate::player::controller::spawn_player;
+use crate::map::spawn_test_map;
+use crate::map::spawn_lights;
+use crate::ai::spawn_bots;
 use crate::weapons::damage::{DeathEvent, Health, SpawnShield};
 use crate::AppState;
 
@@ -131,7 +135,20 @@ impl Plugin for GamePlugin {
         app.init_resource::<Scoreboard>()
             .init_resource::<MatchState>()
             .init_resource::<KillFeed>()
-            .add_systems(PostStartup, register_entities)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                (
+                    reset_match_state,
+                    register_entities
+                        .after(spawn_player)
+                        .after(spawn_test_map)
+                        .after(spawn_bots),
+                    spawn_player.after(reset_match_state),
+                    spawn_test_map.after(reset_match_state),
+                    spawn_lights.after(reset_match_state),
+                    spawn_bots.after(reset_match_state),
+                ),
+            )
             .add_systems(
                 Update,
                 (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed)
@@ -142,6 +159,16 @@ impl Plugin for GamePlugin {
 }
 
 // ── Systems ───────────────────────────────────────────────────────────────────
+
+fn reset_match_state(
+    mut scoreboard: ResMut<Scoreboard>,
+    mut match_state: ResMut<MatchState>,
+    mut kill_feed: ResMut<KillFeed>,
+) {
+    *scoreboard = Scoreboard::default();
+    *match_state = MatchState::default();
+    *kill_feed = KillFeed::default();
+}
 
 fn despawn_game_world(mut commands: Commands, query: Query<Entity, With<GameWorld>>) {
     for e in &query {

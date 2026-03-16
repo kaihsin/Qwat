@@ -5,12 +5,10 @@ use crate::game::{GameWorld, SpawnPoint, TeamSide};
 pub struct MapPlugin;
 
 impl Plugin for MapPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (spawn_test_map, spawn_lights));
-    }
+    fn build(&self, _app: &mut App) {}
 }
 
-fn spawn_test_map(
+pub fn spawn_test_map(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -143,7 +141,7 @@ fn spawn_wall(
     ));
 }
 
-fn spawn_lights(mut commands: Commands) {
+pub fn spawn_lights(mut commands: Commands) {
     commands.spawn((
         GameWorld,
         DirectionalLight {

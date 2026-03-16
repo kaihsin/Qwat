@@ -1,7 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use crate::game::{DisplayName, GameWorld, Respawning, Scoreboard, SpawnPoint, Team, TeamSide};
+use crate::game::{DisplayName, GameWorld, Respawning, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
 use crate::weapons::damage::Health;
 use crate::weapons::hitscan::{Weapon, WeaponType};
@@ -16,13 +16,12 @@ pub struct BotController {
     pub target: Option<Entity>,
 }
 
-/// Spawn all bots and register them in the scoreboard.
+/// Spawn all bots.
 pub fn spawn_bots(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     spawn_points: Query<(&SpawnPoint, &Transform)>,
-    mut scoreboard: ResMut<Scoreboard>,
 ) {
     let bot_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.9, 0.4, 0.1),
@@ -45,8 +44,7 @@ pub fn spawn_bots(
             .copied()
             .unwrap_or(Vec3::new(0.0, 2.0, -15.0 - i as f32 * 3.0));
 
-        let entity = commands
-            .spawn((
+        commands.spawn((
                 (
                     GameWorld,
                     BotController { target: None },
@@ -81,10 +79,7 @@ pub fn spawn_bots(
                         reloading: false,
                     },
                 ),
-            ))
-            .id();
-
-        scoreboard.register(entity, *name, TeamSide::Red);
+            ));
     }
 }
 
