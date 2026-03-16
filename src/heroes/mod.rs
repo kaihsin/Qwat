@@ -1,0 +1,22 @@
+pub mod abilities;
+pub mod definition;
+pub mod instance;
+pub mod roster;
+
+use bevy::prelude::*;
+
+use abilities::{charge_ultimate, setup_biotic_field_assets, tick_abilities, tick_biotic_fields, use_abilities};
+
+pub use instance::HeroInstance;
+
+pub struct HeroesPlugin;
+
+impl Plugin for HeroesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, setup_biotic_field_assets)
+            .add_systems(
+                Update,
+                (tick_abilities, use_abilities, tick_biotic_fields, charge_ultimate),
+            );
+    }
+}

@@ -1,0 +1,752 @@
+use bevy::ecs::message::MessageReader;
+use bevy::prelude::*;
+use bevy_egui::{egui, EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass};
+
+use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
+use crate::heroes::HeroInstance;
+use crate::player::camera::PlayerCamera;
+use crate::player::controller::Player;
+use crate::weapons::damage::{DamageEvent, Friendly, Health};
+use crate::weapons::hitscan::Weapon;
+
+pub struct UiPlugin;
+
+#[derive(Resource, Default)]
+pub struct HitMarker {
+    pub timer: f32,
+}
+
+pub struct HitIndicatorEntry {
+    /// Screen-space angle in radians: 0 = top (forward), clockwise.
+    pub angle: f32,
+    pub timer: f32,
+}
+
+#[derive(Resource, Default)]
+pub struct HitIndicators(pub Vec<HitIndicatorEntry>);
+
+impl Plugin for UiPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<HitMarker>()
+            .init_resource::<HitIndicators>()
+            .add_systems(PreStartup, disable_auto_egui_context)
+            .add_systems(Update, (tick_hit_marker, tick_hit_indicators))
+            .add_systems(EguiPrimaryContextPass, draw_hud);
+    }
+}
+
+fn disable_auto_egui_context(mut settings: ResMut<EguiGlobalSettings>) {
+    settings.auto_create_primary_context = false;
+}
+
+fn tick_hit_marker(
+    mut hit_marker: ResMut<HitMarker>,
+    mut damage_reader: MessageReader<DamageEvent>,
+    player_query: Query<Entity, With<Player>>,
+    time: Res<Time>,
+) {
+    hit_marker.timer = (hit_marker.timer - time.delta_secs()).max(0.0);
+    let Ok(player_entity) = player_query.single() else { return };
+    for event in damage_reader.read() {
+        if event.source == player_entity {
+            hit_marker.timer = 0.15;
+        }
+    }
+}
+
+fn tick_hit_indicators(
+    mut indicators: ResMut<HitIndicators>,
+    mut damage_reader: MessageReader<DamageEvent>,
+    player_query: Query<(Entity, &Transform, &crate::player::controller::Player), With<Player>>,
+    source_query: Query<&Transform, Without<Player>>,
+    time: Res<Time>,
+) {
+    // Tick down existing indicators
+    for entry in &mut indicators.0 {
+        entry.timer -= time.delta_secs();
+    }
+    indicators.0.retain(|e| e.timer > 0.0);
+
+    let Ok((player_entity, player_tf, player)) = player_query.single() else { return };
+
+    for event in damage_reader.read() {
+        // Only care about damage taken by the player
+        if event.target != player_entity { continue; }
+        let Ok(source_tf) = source_query.get(event.source) else { continue };
+
+        let to_source = source_tf.translation - player_tf.translation;
+        // Project onto XZ plane, compute angle relative to player's facing direction
+        let flat = Vec2::new(to_source.x, to_source.z);
+        // Player forward = (sin(yaw), 0, -cos(yaw)) → flat: (sin(yaw), -cos(yaw))
+        let fwd = Vec2::new(player.yaw.sin(), -player.yaw.cos());
+        let rgt = Vec2::new(player.yaw.cos(), player.yaw.sin());
+        let local_x = flat.dot(rgt);
+        let local_y = flat.dot(fwd);
+        let angle = f32::atan2(local_x, local_y);
+
+        indicators.0.push(HitIndicatorEntry { angle, timer: 0.8 });
+    }
+}
+
+fn draw_hud(
+    mut contexts: EguiContexts,
+    hit_marker: Res<HitMarker>,
+    hit_indicators: Res<HitIndicators>,
+    weapon_query: Query<&Weapon, With<Player>>,
+    hero_query: Query<&HeroInstance, With<Player>>,
+    player_health_query: Query<&Health, With<Player>>,
+    player_respawn_query: Query<&Respawning, With<Player>>,
+    // For world-space health bars
+    camera_query: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
+    health_query: Query<(&Health, &GlobalTransform, Has<Friendly>), Without<Player>>,
+    // Game state
+    keyboard: Res<ButtonInput<KeyCode>>,
+    match_state: Res<MatchState>,
+    scoreboard: Res<Scoreboard>,
+    kill_feed: Res<KillFeed>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    let center = ctx.content_rect().center();
+    let screen = ctx.content_rect();
+    let hero = hero_query.single().ok();
+    let ult_active = hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
+    let sprint_active = hero.map(|h| h.abilities.shift.is_active()).unwrap_or(false);
+    let field_active = hero.map(|h| h.abilities.e.is_active()).unwrap_or(false);
+
+    let overlay = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Background,
+        "effects".into(),
+    ));
+
+    // ── Death overlay (semi-transparent, player can still see the scene) ─
+    if player_respawn_query.single().is_ok() {
+        overlay.rect_filled(screen, 0.0, egui::Color32::from_rgba_premultiplied(0, 0, 0, 90));
+    }
+
+    // ── Sprint vignette: dark side bands ──────────────────────────────────
+    if sprint_active {
+        let band_w = screen.width() * 0.12;
+        overlay.rect_filled(
+            egui::Rect::from_min_size(screen.min, egui::vec2(band_w, screen.height())),
+            0.0,
+            egui::Color32::from_black_alpha(120),
+        );
+        overlay.rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(screen.max.x - band_w, screen.min.y),
+                screen.max,
+            ),
+            0.0,
+            egui::Color32::from_black_alpha(120),
+        );
+    }
+
+    // ── Tactical Visor overlay ─────────────────────────────────────────────
+    if ult_active {
+        let amber = egui::Color32::from_rgba_premultiplied(255, 180, 30, 60);
+        let border = 6.0_f32;
+        // Amber screen border (4 thin strips)
+        overlay.rect_filled(
+            egui::Rect::from_min_size(screen.min, egui::vec2(screen.width(), border)),
+            0.0, amber,
+        );
+        overlay.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(screen.min.x, screen.max.y - border), screen.max),
+            0.0, amber,
+        );
+        overlay.rect_filled(
+            egui::Rect::from_min_size(screen.min, egui::vec2(border, screen.height())),
+            0.0, amber,
+        );
+        overlay.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(screen.max.x - border, screen.min.y), screen.max),
+            0.0, amber,
+        );
+
+        // Corner brackets (targeting HUD)
+        let bracket_len = 28.0;
+        let bracket_thick = egui::Stroke::new(2.5, egui::Color32::from_rgb(255, 200, 60));
+        let box_half = egui::vec2(70.0, 50.0);
+        let corners = [
+            (center - box_half, Vec2::new(1.0, 1.0)),
+            (center + egui::vec2(box_half.x, -box_half.y), Vec2::new(-1.0, 1.0)),
+            (center + egui::vec2(-box_half.x, box_half.y), Vec2::new(1.0, -1.0)),
+            (center + box_half, Vec2::new(-1.0, -1.0)),
+        ];
+        for (corner, dir) in corners {
+            overlay.line_segment(
+                [corner, egui::pos2(corner.x + dir.x * bracket_len, corner.y)],
+                bracket_thick,
+            );
+            overlay.line_segment(
+                [corner, egui::pos2(corner.x, corner.y + dir.y * bracket_len)],
+                bracket_thick,
+            );
+        }
+
+        // "TACTICAL VISOR" label
+        overlay.text(
+            egui::pos2(center.x, screen.min.y + 28.0),
+            egui::Align2::CENTER_CENTER,
+            "◆  TACTICAL VISOR  ◆",
+            egui::FontId::proportional(16.0),
+            egui::Color32::from_rgb(255, 200, 60),
+        );
+    }
+
+    // ── Biotic Field indicator ─────────────────────────────────────────────
+    if field_active {
+        overlay.text(
+            egui::pos2(center.x, screen.max.y - 110.0),
+            egui::Align2::CENTER_CENTER,
+            "⊕  BIOTIC FIELD ACTIVE",
+            egui::FontId::proportional(14.0),
+            egui::Color32::from_rgb(80, 220, 120),
+        );
+    }
+
+    // ── Crosshair ─────────────────────────────────────────────────────────
+    let hit_active = hit_marker.timer > 0.0;
+    let crosshair_color = if hit_active {
+        egui::Color32::from_rgb(255, 80, 80)
+    } else if ult_active {
+        egui::Color32::from_rgb(255, 200, 60)
+    } else {
+        egui::Color32::WHITE
+    };
+
+    let fg = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "crosshair".into()));
+    let t = 1.5;
+    let gap = 4.0;
+    let len = if ult_active { 12.0 } else { 8.0 };
+
+    if ult_active {
+        // Targeting-style crosshair with outer ring
+        fg.circle_stroke(center, 14.0, egui::Stroke::new(1.5, crosshair_color));
+        fg.circle_filled(center, 2.0, crosshair_color);
+    }
+    fg.line_segment(
+        [egui::pos2(center.x - gap - len, center.y), egui::pos2(center.x - gap, center.y)],
+        egui::Stroke::new(t, crosshair_color),
+    );
+    fg.line_segment(
+        [egui::pos2(center.x + gap, center.y), egui::pos2(center.x + gap + len, center.y)],
+        egui::Stroke::new(t, crosshair_color),
+    );
+    fg.line_segment(
+        [egui::pos2(center.x, center.y - gap - len), egui::pos2(center.x, center.y - gap)],
+        egui::Stroke::new(t, crosshair_color),
+    );
+    fg.line_segment(
+        [egui::pos2(center.x, center.y + gap), egui::pos2(center.x, center.y + gap + len)],
+        egui::Stroke::new(t, crosshair_color),
+    );
+    if !ult_active {
+        fg.circle_filled(center, 1.5, crosshair_color);
+    }
+
+    // ── Hit direction indicators (red arc at screen edge) ─────────────────
+    if !hit_indicators.0.is_empty() {
+        let radius = (screen.width().min(screen.height()) * 0.3).max(80.0);
+        let arc_half = std::f32::consts::PI / 6.0; // ±30° arc
+        let arc_steps = 12_usize;
+        let ind_painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            "hit_indicators".into(),
+        ));
+
+        for entry in &hit_indicators.0 {
+            let alpha = ((entry.timer / 0.8) * 200.0).clamp(0.0, 200.0) as u8;
+            let color = egui::Color32::from_rgba_premultiplied(220, 30, 30, alpha);
+            let stroke = egui::Stroke::new(3.5, color);
+
+            // Draw arc as line segments
+            for i in 0..arc_steps {
+                let t0 = entry.angle - arc_half + (i as f32 / arc_steps as f32) * arc_half * 2.0;
+                let t1 = entry.angle - arc_half + ((i + 1) as f32 / arc_steps as f32) * arc_half * 2.0;
+                // angle 0 = up (negative Y in screen), clockwise
+                let p0 = egui::pos2(
+                    center.x + radius * t0.sin(),
+                    center.y - radius * t0.cos(),
+                );
+                let p1 = egui::pos2(
+                    center.x + radius * t1.sin(),
+                    center.y - radius * t1.cos(),
+                );
+                ind_painter.line_segment([p0, p1], stroke);
+            }
+        }
+    }
+
+    // ── World-space health bars ────────────────────────────────────────────
+    if let Ok((camera, cam_gt)) = camera_query.single() {
+        let bar_w = 54.0_f32;
+        let bar_h = 6.0_f32;
+        let hp_painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            "health_bars".into(),
+        ));
+
+        for (health, world_gt, is_friendly) in &health_query {
+            // Project world position to screen (slightly above the capsule top)
+            let world_pos = world_gt.translation() + Vec3::Y * 1.8;
+            let Ok(vp) = camera.world_to_viewport(cam_gt, world_pos) else { continue };
+            let sp = egui::pos2(vp.x, vp.y);
+
+            let bar_rect = egui::Rect::from_center_size(sp, egui::vec2(bar_w, bar_h));
+
+            // Background
+            hp_painter.rect_filled(bar_rect, 2.0, egui::Color32::from_black_alpha(180));
+
+            // Fill
+            let frac = (health.current / health.max).clamp(0.0, 1.0);
+            let fill_color = if is_friendly {
+                // Ally: green → yellow as damaged
+                if frac > 0.5 {
+                    egui::Color32::from_rgb(60, 200, 80)
+                } else {
+                    egui::Color32::from_rgb(220, 200, 40)
+                }
+            } else {
+                // Enemy: red, brighter when low
+                if frac > 0.3 {
+                    egui::Color32::from_rgb(210, 50, 50)
+                } else {
+                    egui::Color32::from_rgb(255, 80, 30)
+                }
+            };
+            let fill = egui::Rect::from_min_size(
+                bar_rect.min,
+                egui::vec2(bar_w * frac, bar_h),
+            );
+            hp_painter.rect_filled(fill, 2.0, fill_color);
+
+            // Border
+            hp_painter.rect_stroke(
+                bar_rect,
+                2.0,
+                egui::Stroke::new(1.0, egui::Color32::from_white_alpha(60)),
+                egui::StrokeKind::Middle,
+            );
+
+            // HP text (shown when damaged)
+            if frac < 0.999 {
+                hp_painter.text(
+                    egui::pos2(sp.x, bar_rect.min.y - 10.0),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{:.0}", health.current),
+                    egui::FontId::proportional(11.0),
+                    egui::Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    // ── Player health bar (bottom-left) ───────────────────────────────────
+    if let Ok(hp) = player_health_query.single() {
+        let bar_w = 220.0_f32;
+        let bar_h = 16.0_f32;
+        let x = screen.min.x + 18.0;
+        let y = screen.max.y - 52.0;
+
+        egui::Area::new("player_hp".into())
+            .fixed_pos(egui::pos2(x, y))
+            .interactable(false)
+            .show(ctx, |ui| {
+                let frac = (hp.current / hp.max).clamp(0.0, 1.0);
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(bar_w, bar_h),
+                    egui::Sense::hover(),
+                );
+                let p = ui.painter();
+
+                // Background
+                p.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(180));
+
+                // Fill colour: green → yellow → red
+                let fill_color = if frac > 0.6 {
+                    egui::Color32::from_rgb(50, 200, 80)
+                } else if frac > 0.3 {
+                    egui::Color32::from_rgb(220, 190, 30)
+                } else {
+                    egui::Color32::from_rgb(220, 50, 50)
+                };
+                p.rect_filled(
+                    egui::Rect::from_min_size(rect.min, egui::vec2(bar_w * frac, bar_h)),
+                    4.0,
+                    fill_color,
+                );
+
+                // Border
+                p.rect_stroke(rect, 4.0, egui::Stroke::new(1.0, egui::Color32::from_white_alpha(60)), egui::StrokeKind::Middle);
+
+                // HP label centred inside bar
+                p.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{:.0} / {:.0}", hp.current, hp.max),
+                    egui::FontId::proportional(11.0),
+                    egui::Color32::WHITE,
+                );
+
+                // "HP" tag to the left
+                p.text(
+                    egui::pos2(rect.min.x - 6.0, rect.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    "HP",
+                    egui::FontId::proportional(11.0),
+                    egui::Color32::from_white_alpha(160),
+                );
+            });
+    }
+
+    // ── Ammo bar (bottom-right) ────────────────────────────────────────────
+    if let Ok(weapon) = weapon_query.single() {
+        let bar_w = 220.0_f32;
+        let bar_h = 16.0_f32;
+        let x = screen.max.x - 18.0 - bar_w;
+        let y = screen.max.y - 52.0;
+
+        egui::Area::new("ammo".into())
+            .fixed_pos(egui::pos2(x, y))
+            .interactable(false)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(bar_w, bar_h),
+                    egui::Sense::hover(),
+                );
+                let p = ui.painter();
+
+                if weapon.reloading {
+                    // Animated reload progress bar
+                    let reload_frac = 1.0 - (weapon.reload_timer / weapon.reload_time).clamp(0.0, 1.0);
+                    p.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(180));
+                    p.rect_filled(
+                        egui::Rect::from_min_size(rect.min, egui::vec2(bar_w * reload_frac, bar_h)),
+                        4.0,
+                        egui::Color32::from_rgb(100, 160, 255),
+                    );
+                    p.rect_stroke(rect, 4.0, egui::Stroke::new(1.0, egui::Color32::from_white_alpha(60)), egui::StrokeKind::Middle);
+                    p.text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "RELOADING",
+                        egui::FontId::proportional(11.0),
+                        egui::Color32::WHITE,
+                    );
+                } else {
+                    // Segmented bullet display
+                    let max = weapon.max_ammo as usize;
+                    let current = weapon.ammo as usize;
+                    let seg_gap = 2.0_f32;
+                    let seg_w = (bar_w - seg_gap * (max as f32 - 1.0)) / max as f32;
+
+                    p.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(180));
+
+                    for i in 0..max {
+                        let seg_x = rect.min.x + i as f32 * (seg_w + seg_gap);
+                        let seg_rect = egui::Rect::from_min_size(
+                            egui::pos2(seg_x, rect.min.y + 2.0),
+                            egui::vec2(seg_w, bar_h - 4.0),
+                        );
+                        let filled = i < current;
+                        let seg_color = if !filled {
+                            egui::Color32::from_white_alpha(25)
+                        } else if current as f32 / max as f32 <= 0.2 {
+                            egui::Color32::from_rgb(230, 80, 30)   // critical: orange-red
+                        } else {
+                            egui::Color32::from_rgb(220, 220, 220) // normal: white-grey
+                        };
+                        p.rect_filled(seg_rect, 1.0, seg_color);
+                    }
+
+                    // Ammo count label to the right
+                    p.text(
+                        egui::pos2(rect.max.x + 6.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        format!("{}", weapon.ammo),
+                        egui::FontId::proportional(12.0),
+                        if weapon.ammo == 0 { egui::Color32::RED } else { egui::Color32::from_white_alpha(200) },
+                    );
+                }
+            });
+    }
+
+    // ── Ability HUD (bottom-center) ────────────────────────────────────────
+    if let Some(hero) = hero {
+        let slot_size = 52.0_f32;
+        let gap_between = 8.0_f32;
+        let total_w = slot_size * 3.0 + gap_between * 2.0;
+        let hud_x = screen.center().x - total_w / 2.0;
+        let hud_y = screen.max.y - 82.0;
+
+        let slots: [(&str, &crate::heroes::instance::AbilitySlot); 3] = [
+            ("E", &hero.abilities.e),
+            ("SHIFT", &hero.abilities.shift),
+            ("Q", &hero.abilities.ult),
+        ];
+
+        egui::Area::new("ability_hud".into())
+            .fixed_pos(egui::pos2(hud_x, hud_y))
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap_between;
+                    for (key, slot) in &slots {
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(slot_size, slot_size),
+                            egui::Sense::hover(),
+                        );
+                        let p = ui.painter();
+
+                        // Background
+                        p.rect_filled(rect, 6.0, egui::Color32::from_black_alpha(170));
+
+                        // Cooldown overlay (fills from top)
+                        if !slot.is_ready() {
+                            let frac = slot.cooldown_frac();
+                            p.rect_filled(
+                                egui::Rect::from_min_max(
+                                    rect.min,
+                                    egui::pos2(rect.max.x, rect.min.y + rect.height() * frac),
+                                ),
+                                0.0,
+                                egui::Color32::from_black_alpha(190),
+                            );
+                        }
+
+                        // Border: amber glow when active, subtle otherwise
+                        let (border_color, border_w) = if slot.is_active() {
+                            (egui::Color32::from_rgb(255, 210, 50), 2.5)
+                        } else if slot.is_ready() {
+                            (egui::Color32::from_white_alpha(100), 1.0)
+                        } else {
+                            (egui::Color32::from_white_alpha(40), 1.0)
+                        };
+                        p.rect_stroke(
+                            rect, 6.0,
+                            egui::Stroke::new(border_w, border_color),
+                            egui::StrokeKind::Middle,
+                        );
+
+                        // Key label
+                        p.text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            key,
+                            egui::FontId::proportional(13.0),
+                            if slot.is_active() {
+                                egui::Color32::from_rgb(255, 210, 50)
+                            } else if slot.is_ready() {
+                                egui::Color32::WHITE
+                            } else {
+                                egui::Color32::from_white_alpha(110)
+                            },
+                        );
+
+                        // Cooldown seconds remaining (small, bottom of tile)
+                        if !slot.is_ready() && !slot.is_active() {
+                            let secs = slot.cooldown_remaining.ceil() as u32;
+                            p.text(
+                                egui::pos2(rect.center().x, rect.max.y - 10.0),
+                                egui::Align2::CENTER_CENTER,
+                                format!("{secs}"),
+                                egui::FontId::proportional(11.0),
+                                egui::Color32::from_white_alpha(180),
+                            );
+                        }
+                    }
+                });
+            });
+
+        // Ult charge bar above Q slot
+        let q_cx = hud_x + slot_size * 2.0 + gap_between * 2.0 + slot_size / 2.0;
+        let bar_w = slot_size + 10.0;
+        let bar_h = 5.0_f32;
+        egui::Area::new("ult_charge".into())
+            .fixed_pos(egui::pos2(q_cx - bar_w / 2.0, hud_y - bar_h - 5.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(bar_w, bar_h),
+                    egui::Sense::hover(),
+                );
+                let p = ui.painter();
+                p.rect_filled(rect, 2.0, egui::Color32::from_black_alpha(150));
+                let fill_w = bar_w * (hero.ultimate_charge / 100.0).clamp(0.0, 1.0);
+                let fill = egui::Rect::from_min_size(rect.min, egui::vec2(fill_w, bar_h));
+                let bar_color = if hero.ultimate_charge >= 100.0 {
+                    egui::Color32::from_rgb(255, 210, 50)
+                } else {
+                    egui::Color32::from_rgb(80, 160, 255)
+                };
+                p.rect_filled(fill, 2.0, bar_color);
+
+                // "READY" label when full
+                if hero.ultimate_charge >= 100.0 {
+                    p.text(
+                        egui::pos2(rect.center().x, rect.min.y - 8.0),
+                        egui::Align2::CENTER_CENTER,
+                        "READY",
+                        egui::FontId::proportional(10.0),
+                        egui::Color32::from_rgb(255, 210, 50),
+                    );
+                }
+            });
+    }
+
+    // ── Kill feed (top-right) ─────────────────────────────────────────────
+    if !kill_feed.0.is_empty() {
+        let feed_x = screen.max.x - 260.0;
+        let feed_y = screen.min.y + 12.0;
+        egui::Area::new("kill_feed".into())
+            .fixed_pos(egui::pos2(feed_x, feed_y))
+            .interactable(false)
+            .show(ctx, |ui| {
+                for entry in kill_feed.0.iter().rev() {
+                    let alpha = (entry.timer / 5.0).clamp(0.0, 1.0);
+                    let a = (alpha * 220.0) as u8;
+                    ui.label(
+                        egui::RichText::new(&entry.text)
+                            .color(egui::Color32::from_rgba_unmultiplied(255, 255, 255, a))
+                            .size(13.0),
+                    );
+                }
+            });
+    }
+
+    // ── Team score (top-center) ───────────────────────────────────────────
+    egui::Area::new("team_score".into())
+        .fixed_pos(egui::pos2(screen.center().x - 60.0, screen.min.y + 10.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            let limit = match_state.kill_limit;
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("🔵 {}", scoreboard.blue_kills))
+                        .color(egui::Color32::from_rgb(80, 160, 255))
+                        .size(20.0)
+                        .strong(),
+                );
+                ui.label(
+                    egui::RichText::new(format!(" / {limit}   "))
+                        .color(egui::Color32::from_white_alpha(120))
+                        .size(14.0),
+                );
+                ui.label(
+                    egui::RichText::new(format!("🔴 {}", scoreboard.red_kills))
+                        .color(egui::Color32::from_rgb(220, 70, 50))
+                        .size(20.0)
+                        .strong(),
+                );
+            });
+        });
+
+    // ── Respawn timer (center) ────────────────────────────────────────────
+    if let Ok(respawning) = player_respawn_query.single() {
+        let secs = respawning.timer.ceil() as u32;
+        egui::Area::new("respawn_timer".into())
+            .fixed_pos(egui::pos2(screen.center().x - 80.0, screen.center().y - 30.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.label(
+                        egui::RichText::new("YOU DIED")
+                            .color(egui::Color32::from_rgb(220, 50, 50))
+                            .size(28.0)
+                            .strong(),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("Respawning in {secs}…"))
+                            .color(egui::Color32::WHITE)
+                            .size(18.0),
+                    );
+                });
+            });
+    }
+
+    // ── Scoreboard (Tab held) ────────────────────────────────────────────
+    if keyboard.pressed(KeyCode::Tab) {
+        egui::Area::new("scoreboard".into())
+            .fixed_pos(egui::pos2(screen.center().x - 220.0, screen.center().y - 160.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(egui::Color32::from_black_alpha(210))
+                    .corner_radius(8.0)
+                    .inner_margin(egui::Margin::same(16))
+                    .show(ui, |ui| {
+                        ui.set_min_width(440.0);
+                        ui.label(
+                            egui::RichText::new("SCOREBOARD")
+                                .size(18.0)
+                                .strong()
+                                .color(egui::Color32::WHITE),
+                        );
+                        ui.add_space(6.0);
+
+                        // Header row
+                        ui.horizontal(|ui| {
+                            ui.set_min_width(440.0);
+                            ui.label(egui::RichText::new("Name").size(12.0).color(egui::Color32::from_white_alpha(160)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(egui::RichText::new("Deaths").size(12.0).color(egui::Color32::from_white_alpha(160)));
+                                ui.add_space(24.0);
+                                ui.label(egui::RichText::new("Kills").size(12.0).color(egui::Color32::from_white_alpha(160)));
+                                ui.add_space(24.0);
+                            });
+                        });
+                        ui.separator();
+
+                        let mut entries = scoreboard.entries.clone();
+                        entries.sort_by(|a, b| b.kills.cmp(&a.kills));
+                        for entry in &entries {
+                            let name_color = match entry.team {
+                                TeamSide::Blue => egui::Color32::from_rgb(100, 180, 255),
+                                TeamSide::Red => egui::Color32::from_rgb(255, 100, 80),
+                            };
+                            ui.horizontal(|ui| {
+                                ui.set_min_width(440.0);
+                                ui.label(egui::RichText::new(&entry.name).color(name_color).size(14.0));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(egui::RichText::new(format!("{}", entry.deaths)).size(14.0).color(egui::Color32::from_rgb(200, 100, 80)));
+                                    ui.add_space(24.0);
+                                    ui.label(egui::RichText::new(format!("{}", entry.kills)).size(14.0).color(egui::Color32::WHITE));
+                                    ui.add_space(24.0);
+                                });
+                            });
+                        }
+                    });
+            });
+    }
+
+    // ── Match end screen ──────────────────────────────────────────────────
+    if let MatchPhase::EndScreen { winning_team, timer } = &match_state.phase {
+        let (label, color) = match winning_team {
+            TeamSide::Blue => ("BLUE TEAM WINS!", egui::Color32::from_rgb(80, 160, 255)),
+            TeamSide::Red => ("RED TEAM WINS!", egui::Color32::from_rgb(220, 70, 50)),
+        };
+        egui::Area::new("end_screen".into())
+            .fixed_pos(egui::pos2(screen.center().x - 160.0, screen.center().y - 50.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(egui::Color32::from_black_alpha(200))
+                    .corner_radius(10.0)
+                    .inner_margin(egui::Margin::same(24))
+                    .show(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.label(egui::RichText::new(label).size(36.0).strong().color(color));
+                            ui.add_space(8.0);
+                            ui.label(
+                                egui::RichText::new(format!("New match in {:.0}s", timer))
+                                    .size(16.0)
+                                    .color(egui::Color32::from_white_alpha(180)),
+                            );
+                        });
+                    });
+            });
+    }
+
+    Ok(())
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Qwat RFC Writer"
+  short_description: "Draft, revise, and review RFC documents for the Qwat hero shooter project."
+  default_prompt: "Use $new-rfc to help with this task."

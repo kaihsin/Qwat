@@ -1,0 +1,234 @@
+use avian3d::prelude::*;
+use bevy::ecs::message::MessageWriter;
+use bevy::prelude::*;
+
+use crate::game::{DisplayName, Respawning, Scoreboard, SpawnPoint, Team, TeamSide};
+use crate::heroes::instance::HeroInstance;
+use crate::heroes::roster::soldier::SOLDIER;
+use crate::player::controller::Player;
+use crate::weapons::damage::{DamageEvent, Health};
+use crate::weapons::hitscan::{Weapon, WeaponType};
+
+const BOT_SPEED: f32 = 4.5;
+const ATTACK_RANGE: f32 = 14.0;
+const VISION_RANGE: f32 = 40.0;
+const EYE_OFFSET: Vec3 = Vec3::new(0.0, 0.6, 0.0);
+
+#[derive(Component)]
+pub struct BotController {
+    pub target: Option<Entity>,
+}
+
+/// Spawn all bots and register them in the scoreboard.
+pub fn spawn_bots(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    spawn_points: Query<(&SpawnPoint, &Transform)>,
+    mut scoreboard: ResMut<Scoreboard>,
+) {
+    let bot_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.9, 0.4, 0.1),
+        ..default()
+    });
+    let mesh = meshes.add(Capsule3d::new(0.4, 1.0));
+
+    let names = ["Bot Alpha", "Bot Bravo", "Bot Charlie", "Bot Delta"];
+
+    // Collect red spawn positions
+    let red_spawns: Vec<Vec3> = spawn_points
+        .iter()
+        .filter(|(sp, _)| sp.team == TeamSide::Red)
+        .map(|(_, t)| t.translation)
+        .collect();
+
+    for (i, name) in names.iter().enumerate() {
+        let pos = red_spawns
+            .get(i % red_spawns.len().max(1))
+            .copied()
+            .unwrap_or(Vec3::new(0.0, 2.0, -15.0 - i as f32 * 3.0));
+
+        let entity = commands
+            .spawn((
+                (
+                    BotController { target: None },
+                    Team(TeamSide::Red),
+                    DisplayName(name.to_string()),
+                    RigidBody::Dynamic,
+                    Collider::capsule(0.4, 1.0),
+                    LockedAxes::ROTATION_LOCKED,
+                    LinearDamping(0.0),
+                    GravityScale(2.0),
+                    Transform::from_translation(pos),
+                ),
+                (
+                    GlobalTransform::default(),
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(bot_mat.clone()),
+                    Visibility::Visible,
+                    InheritedVisibility::default(),
+                    ViewVisibility::default(),
+                    Health::new(SOLDIER.max_hp),
+                    Weapon {
+                        weapon_type: WeaponType::Hitscan {
+                            damage: 8.0,
+                            range: ATTACK_RANGE,
+                        },
+                        fire_rate: 1.5,
+                        fire_timer: 0.0,
+                        ammo: 30,
+                        max_ammo: 30,
+                        reload_time: 2.0,
+                        reload_timer: 0.0,
+                        reloading: false,
+                    },
+                ),
+            ))
+            .id();
+
+        scoreboard.register(entity, *name, TeamSide::Red);
+    }
+}
+
+/// Each frame: find nearest living enemy within vision range.
+pub fn bot_update_targets(
+    mut bot_query: Query<(Entity, &mut BotController, &Transform, &Team), Without<Respawning>>,
+    target_query: Query<
+        (Entity, &Transform, &Team),
+        (With<Health>, Without<Respawning>, Without<BotController>),
+    >,
+    // Also bots vs bots on opposite team
+    bot_target_query: Query<
+        (Entity, &Transform, &Team),
+        (With<Health>, Without<Respawning>, With<BotController>),
+    >,
+) {
+    for (bot_entity, mut controller, bot_tf, bot_team) in &mut bot_query {
+        let mut best_dist = VISION_RANGE;
+        let mut best = None;
+
+        // Check players
+        for (e, tf, team) in &target_query {
+            if team.0 == bot_team.0 { continue; }
+            let d = bot_tf.translation.distance(tf.translation);
+            if d < best_dist {
+                best_dist = d;
+                best = Some(e);
+            }
+        }
+        // Check enemy bots
+        for (e, tf, team) in &bot_target_query {
+            if e == bot_entity || team.0 == bot_team.0 { continue; }
+            let d = bot_tf.translation.distance(tf.translation);
+            if d < best_dist {
+                best_dist = d;
+                best = Some(e);
+            }
+        }
+
+        controller.target = best;
+    }
+}
+
+/// Move toward target; strafe slightly off-axis to avoid pile-ups.
+pub fn bot_move(
+    mut bot_query: Query<
+        (Entity, &BotController, &mut Transform, &mut LinearVelocity),
+        Without<Respawning>,
+    >,
+    target_query: Query<&Transform, Without<BotController>>,
+    time: Res<Time>,
+) {
+    for (_, controller, mut tf, mut vel) in &mut bot_query {
+        let Some(target_entity) = controller.target else {
+            vel.x = 0.0;
+            vel.z = 0.0;
+            continue;
+        };
+        let Ok(target_tf) = target_query.get(target_entity) else {
+            vel.x = 0.0;
+            vel.z = 0.0;
+            continue;
+        };
+
+        let to = target_tf.translation - tf.translation;
+        let dist = to.xz().length();
+
+        // Always face the target
+        let angle = f32::atan2(to.x, to.z);
+        tf.rotation = Quat::from_rotation_y(angle);
+
+        if dist > ATTACK_RANGE * 0.65 {
+            let dir = to.xz().normalize_or_zero();
+            vel.x = dir.x * BOT_SPEED;
+            vel.z = dir.y * BOT_SPEED;
+        } else {
+            // In range — strafe sideways to avoid standing still
+            let strafe = Vec2::new(-to.z, to.x).normalize_or_zero();
+            let straf_sign = if (time.elapsed_secs() * 0.5).sin() > 0.0 { 1.0 } else { -1.0 };
+            vel.x = strafe.x * BOT_SPEED * 0.4 * straf_sign;
+            vel.z = strafe.y * BOT_SPEED * 0.4 * straf_sign;
+        }
+    }
+}
+
+/// Bots fire hitscan when target is in range, handle their own weapon timer + reload.
+pub fn bot_attack(
+    mut bot_query: Query<
+        (Entity, &BotController, &Transform, &mut Weapon),
+        Without<Respawning>,
+    >,
+    target_query: Query<&Transform>,
+    spatial_query: SpatialQuery,
+    mut damage_writer: MessageWriter<DamageEvent>,
+    time: Res<Time>,
+) {
+    for (bot_entity, controller, bot_tf, mut weapon) in &mut bot_query {
+        weapon.fire_timer = (weapon.fire_timer - time.delta_secs()).max(0.0);
+
+        if weapon.reloading {
+            weapon.reload_timer -= time.delta_secs();
+            if weapon.reload_timer <= 0.0 {
+                weapon.ammo = weapon.max_ammo;
+                weapon.reloading = false;
+            }
+            continue;
+        }
+        if weapon.ammo == 0 {
+            weapon.reloading = true;
+            weapon.reload_timer = weapon.reload_time;
+            continue;
+        }
+
+        let Some(target_entity) = controller.target else { continue };
+        let Ok(target_tf) = target_query.get(target_entity) else { continue };
+
+        let to = target_tf.translation - bot_tf.translation;
+        let dist = to.length();
+
+        if dist > ATTACK_RANGE || !weapon.can_fire() {
+            continue;
+        }
+
+        let eye = bot_tf.translation + EYE_OFFSET;
+        let Ok(dir) = Dir3::new(to.normalize_or_zero()) else { continue };
+        let filter = SpatialQueryFilter::from_excluded_entities([bot_entity]);
+
+        if let Some(hit) = spatial_query.cast_ray(eye, dir, ATTACK_RANGE, true, &filter) {
+            // Only deal damage if the first thing we hit is the intended target
+            if hit.entity == target_entity {
+                damage_writer.write(DamageEvent {
+                    target: hit.entity,
+                    amount: match weapon.weapon_type {
+                        WeaponType::Hitscan { damage, .. } => damage,
+                        _ => 18.0,
+                    },
+                    source: bot_entity,
+                });
+            }
+        }
+
+        weapon.ammo -= 1;
+        weapon.fire_timer = 1.0 / weapon.fire_rate;
+    }
+}

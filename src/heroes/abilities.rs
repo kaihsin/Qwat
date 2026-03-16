@@ -1,0 +1,154 @@
+use avian3d::prelude::*;
+use bevy::ecs::message::MessageReader;
+use bevy::prelude::*;
+
+use crate::game::Respawning;
+use crate::heroes::instance::HeroInstance;
+use crate::player::camera::PlayerCamera;
+use crate::player::controller::Player;
+use crate::player::InputState;
+use crate::weapons::damage::{DamageEvent, Health};
+
+/// In-world heal zone spawned by Biotic Field (E ability).
+#[derive(Component)]
+pub struct BioticField {
+    pub heal_per_sec: f32,
+    pub radius: f32,
+    pub timer: Timer,
+}
+
+/// Pre-built mesh + material for the biotic field ground disc.
+#[derive(Resource)]
+pub struct BioticFieldAssets {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<StandardMaterial>,
+}
+
+pub fn setup_biotic_field_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(BioticFieldAssets {
+        // Unit-radius flat cylinder; scaled at spawn to match field radius
+        mesh: meshes.add(Cylinder::new(1.0, 0.06)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.15, 0.85, 0.35),
+            emissive: LinearRgba::new(0.4, 3.5, 0.8, 1.0),
+            unlit: true,
+            ..default()
+        }),
+    });
+}
+
+/// Tick cooldown and active timers on all hero instances.
+pub fn tick_abilities(mut query: Query<&mut HeroInstance>, time: Res<Time>) {
+    let dt = time.delta_secs();
+    for mut hero in &mut query {
+        hero.abilities.shift.tick(dt);
+        hero.abilities.e.tick(dt);
+        hero.abilities.ult.tick(dt);
+    }
+}
+
+/// Read ability inputs and activate slots when ready.
+pub fn use_abilities(
+    input: Res<InputState>,
+    mut query: Query<(Entity, &mut HeroInstance, Has<Respawning>), With<Player>>,
+    camera_query: Query<&GlobalTransform, With<PlayerCamera>>,
+    spatial_query: SpatialQuery,
+    assets: Option<Res<BioticFieldAssets>>,
+    mut commands: Commands,
+) {
+    let Ok((player_entity, mut hero, is_respawning)) = query.single_mut() else { return };
+    if is_respawning { return; }
+
+    // Shift — Sprint
+    if input.ability_shift && hero.abilities.shift.is_ready() {
+        hero.abilities.shift.activate();
+    }
+
+    // E — Biotic Field: throw a device to the aimed surface, heals in radius
+    if input.ability_e && hero.abilities.e.is_ready() {
+        if let (Some(assets), Ok(cam_tf)) = (assets.as_ref(), camera_query.single()) {
+            let cam_pos = cam_tf.translation();
+            let cam_fwd: Dir3 = cam_tf.forward();
+            let throw_range = 15.0_f32;
+            let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+
+            // Cast a ray from camera to find where the device lands
+            let land = if let Some(hit) = spatial_query.cast_ray(cam_pos, cam_fwd, throw_range, true, &filter) {
+                let p = cam_pos + *cam_fwd * hit.distance;
+                Vec3::new(p.x, p.y + 0.06, p.z)
+            } else {
+                // No hit — project forward on the ground plane
+                let fwd_flat = Vec3::new(cam_fwd.x, 0.0, cam_fwd.z).normalize_or_zero();
+                let p = cam_pos + fwd_flat * throw_range.min(10.0);
+                Vec3::new(p.x, 0.06, p.z)
+            };
+
+            let radius = hero.def.biotic_field_radius;
+            hero.abilities.e.activate();
+            commands.spawn((
+                BioticField {
+                    heal_per_sec: hero.def.biotic_field_heal_per_sec,
+                    radius,
+                    timer: Timer::from_seconds(hero.def.biotic_field_duration, TimerMode::Once),
+                },
+                Mesh3d(assets.mesh.clone()),
+                MeshMaterial3d(assets.material.clone()),
+                Transform {
+                    translation: land,
+                    scale: Vec3::new(radius, 1.0, radius),
+                    ..default()
+                },
+                GlobalTransform::default(),
+            ));
+        }
+    }
+
+    // Q — Tactical Visor (ultimate)
+    if input.ability_q && hero.ultimate_charge >= 100.0 && hero.abilities.ult.is_ready() {
+        hero.abilities.ult.activate();
+        hero.ultimate_charge = 0.0;
+    }
+}
+
+/// Advance biotic field timers; heal nearby players; despawn when expired.
+pub fn tick_biotic_fields(
+    mut commands: Commands,
+    mut field_query: Query<(Entity, &mut BioticField, &GlobalTransform)>,
+    mut player_query: Query<(&GlobalTransform, &mut Health), With<Player>>,
+    time: Res<Time>,
+) {
+    for (entity, mut field, field_pos) in &mut field_query {
+        field.timer.tick(time.delta());
+        if field.timer.just_finished() {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        for (player_pos, mut health) in &mut player_query {
+            let dist = field_pos.translation().distance(player_pos.translation());
+            if dist <= field.radius && health.current < health.max {
+                health.current =
+                    (health.current + field.heal_per_sec * time.delta_secs()).min(health.max);
+            }
+        }
+    }
+}
+
+/// Fill ultimate charge (0–100) at 0.5 per damage point the player deals.
+pub fn charge_ultimate(
+    mut damage_reader: MessageReader<DamageEvent>,
+    player_query: Query<Entity, With<Player>>,
+    mut hero_query: Query<&mut HeroInstance, With<Player>>,
+) {
+    let Ok(player_entity) = player_query.single() else { return };
+    let Ok(mut hero) = hero_query.single_mut() else { return };
+
+    for event in damage_reader.read() {
+        if event.source == player_entity {
+            hero.ultimate_charge = (hero.ultimate_charge + event.amount * 0.5).min(100.0);
+        }
+    }
+}
