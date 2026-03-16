@@ -1,5 +1,5 @@
 use avian3d::prelude::*;
-use bevy::ecs::message::MessageReader;
+use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass};
 use crate::AppState;
@@ -42,7 +42,9 @@ impl Plugin for UiPlugin {
             .add_systems(PreStartup, disable_auto_egui_context)
             .add_systems(Update, (tick_hit_marker, tick_hit_indicators))
             .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)))
-            .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)));
+            .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)))
+            .add_systems(EguiPrimaryContextPass, draw_settings_panel)
+            .add_systems(Update, handle_escape);
     }
 }
 
@@ -792,6 +794,7 @@ fn draw_main_menu(
     mut show_settings: ResMut<ShowSettings>,
     mut draft: ResMut<SettingsDraft>,
     settings: Res<crate::settings::GameSettings>,
+    mut app_exit: MessageWriter<AppExit>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     egui::CentralPanel::default().show(ctx, |ui| {
@@ -807,9 +810,73 @@ fn draw_main_menu(
                 draft.0 = Some(settings.clone());
             }
             if ui.button("  Quit  ").clicked() {
-                std::process::exit(0);
+                app_exit.write(AppExit::Success);
             }
         });
     });
     Ok(())
+}
+
+fn draw_settings_panel(
+    mut contexts: EguiContexts,
+    mut show_settings: ResMut<ShowSettings>,
+    mut draft: ResMut<SettingsDraft>,
+    mut settings: ResMut<crate::settings::GameSettings>,
+    mut window_query: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+) -> Result {
+    if !show_settings.0 { return Ok(()); }
+    let Some(mut d) = draft.0.take() else { return Ok(()); };
+    let ctx = contexts.ctx_mut()?;
+
+    egui::Window::new("Settings")
+        .collapsible(false)
+        .show(ctx, |ui| {
+            ui.add(egui::Slider::new(&mut d.mouse_sensitivity, 0.0001..=0.005)
+                .text("Mouse Sensitivity"));
+            ui.add(egui::Slider::new(&mut d.master_volume, 0.0..=1.0)
+                .text("Master Volume"));
+            ui.checkbox(&mut d.fullscreen, "Fullscreen");
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Apply").clicked() {
+                    *settings = d.clone();
+                    crate::settings::save_settings(&settings);
+                    if let Ok(mut window) = window_query.single_mut() {
+                        window.mode = if settings.fullscreen {
+                            bevy::window::WindowMode::BorderlessFullscreen(
+                                bevy::window::MonitorSelection::Current,
+                            )
+                        } else {
+                            bevy::window::WindowMode::Windowed
+                        };
+                    }
+                    show_settings.0 = false;
+                    draft.0 = None;
+                }
+                if ui.button("Cancel").clicked() {
+                    show_settings.0 = false;
+                    draft.0 = None;
+                }
+            });
+        });
+    draft.0 = Some(d);
+    Ok(())
+}
+
+fn handle_escape(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    state: Res<State<AppState>>,
+    mut next_state: ResMut<NextState<AppState>>,
+    mut show_settings: ResMut<ShowSettings>,
+    mut draft: ResMut<SettingsDraft>,
+) {
+    if !keyboard.just_pressed(KeyCode::Escape) { return; }
+    if show_settings.0 {
+        show_settings.0 = false;
+        draft.0 = None;
+        return;
+    }
+    if *state.get() == AppState::InGame {
+        next_state.set(AppState::Paused);
+    }
 }
