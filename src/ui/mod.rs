@@ -27,13 +27,22 @@ pub struct HitIndicatorEntry {
 #[derive(Resource, Default)]
 pub struct HitIndicators(pub Vec<HitIndicatorEntry>);
 
+#[derive(Resource, Default)]
+pub struct ShowSettings(pub bool);
+
+#[derive(Resource, Default)]
+pub struct SettingsDraft(pub Option<crate::settings::GameSettings>);
+
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HitMarker>()
             .init_resource::<HitIndicators>()
+            .init_resource::<ShowSettings>()
+            .init_resource::<SettingsDraft>()
             .add_systems(PreStartup, disable_auto_egui_context)
             .add_systems(Update, (tick_hit_marker, tick_hit_indicators))
-            .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)));
+            .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)))
+            .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)));
     }
 }
 
@@ -774,5 +783,33 @@ fn draw_hud(
             });
     }
 
+    Ok(())
+}
+
+fn draw_main_menu(
+    mut contexts: EguiContexts,
+    mut next_state: ResMut<NextState<AppState>>,
+    mut show_settings: ResMut<ShowSettings>,
+    mut draft: ResMut<SettingsDraft>,
+    settings: Res<crate::settings::GameSettings>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    egui::CentralPanel::default().show(ctx, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() / 3.0);
+            ui.heading("QWAT");
+            ui.add_space(16.0);
+            if ui.button("  Play  ").clicked() {
+                next_state.set(AppState::InGame);
+            }
+            if ui.button("  Settings  ").clicked() {
+                show_settings.0 = true;
+                draft.0 = Some(settings.clone());
+            }
+            if ui.button("  Quit  ").clicked() {
+                std::process::exit(0);
+            }
+        });
+    });
     Ok(())
 }
