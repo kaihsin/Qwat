@@ -1,6 +1,6 @@
 ---
 title: Qwat — Game Overview & Architecture
-status: Accepted
+status: Implemented
 ---
 
 # Qwat — 3D First-Person Hero Shooter
@@ -189,10 +189,10 @@ These apply to every phase:
 | RFC | Phase | Status |
 |---|---|---|
 | [001-foundation](001-foundation.md) | Foundation — first-person movement | Implemented |
-| [002-combat-core](002-combat-core.md) | Combat Core — shooting & damage | Draft |
-| [003-hero-system](003-hero-system.md) | Hero System — abilities & selection | Draft |
-| [004-bots-singleplayer](004-bots-singleplayer.md) | Bots & Singleplayer Loop | Draft |
-| [005-landing-settings](005-landing-settings.md) | Landing Page & Settings | Draft |
+| [002-combat-core](002-combat-core.md) | Combat Core — shooting & damage | Implemented |
+| [003-hero-system](003-hero-system.md) | Hero System — abilities & selection | Implemented |
+| [004-bots-singleplayer](004-bots-singleplayer.md) | Bots & Singleplayer Loop | Implemented |
+| [005-landing-settings](005-landing-settings.md) | Landing Page & Settings | Implemented |
 | [006-key-bindings](006-key-bindings.md) | Key Bindings | Draft |
 | [007-multiplayer](007-multiplayer.md) | Multiplayer (lightyear) | Draft |
 | [008-polish-content](008-polish-content.md) | Polish & Content | Draft |

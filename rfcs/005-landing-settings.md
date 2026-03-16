@@ -1,6 +1,6 @@
 ---
 title: Landing Page & Settings
-status: Draft
+status: Implemented
 ---
 
 # RFC 005 — Landing Page & Settings

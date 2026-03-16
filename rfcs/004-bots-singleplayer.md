@@ -1,6 +1,6 @@
 ---
 title: Bots & Singleplayer Loop
-status: Draft
+status: Implemented
 ---
 
 # RFC 004 — Bots & Singleplayer Loop

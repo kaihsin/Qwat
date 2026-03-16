@@ -1,6 +1,6 @@
 ---
 title: Hero System — Abilities & Selection
-status: Draft
+status: Implemented
 ---
 
 # RFC 003 — Hero System

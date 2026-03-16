@@ -1,6 +1,6 @@
 ---
 title: Combat Core — Shooting & Damage
-status: Draft
+status: Implemented
 ---
 
 # RFC 002 — Combat Core
