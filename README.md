@@ -48,9 +48,10 @@ See [rfcs/000-overview.md](rfcs/000-overview.md) for the full phase index.
 | RFC | Phase | Status |
 |---|---|---|
 | 001 | Foundation — first-person movement | Implemented |
-| 002 | Combat Core — shooting & damage | Draft |
-| 003 | Hero System — abilities & selection | Draft |
-| 004 | Bots & Singleplayer Loop | Draft |
+| 002 | Combat Core — shooting & damage | Implemented |
+| 003 | Hero System — abilities & selection | Implemented |
+| 004 | Bots & Singleplayer Loop | Implemented |
 | 005 | Landing Page & Settings | Implemented |
-| 006 | Multiplayer (lightyear) | Draft |
-| 007 | Polish & Content | Draft |
+| 006 | Key Bindings | Draft |
+| 007 | Multiplayer (lightyear) | Draft |
+| 008 | Polish & Content | Draft |
