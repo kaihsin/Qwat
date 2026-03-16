@@ -6,6 +6,11 @@
   live in the RFC file under `rfcs/`. Do not create separate spec documents in
   `docs/superpowers/specs/` — write everything into the RFC directly.
 
+## Git Commits
+
+- **No co-author attribution.** Do not add `Co-Authored-By: Claude` or any
+  AI attribution lines to commit messages.
+
 ## Review Loops
 
 - **Maximum 2 review rounds.** When running automated spec or plan review
