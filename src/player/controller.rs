@@ -1,7 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use bevy_egui::PrimaryEguiContext;
-use crate::game::{DisplayName, Respawning, Team, TeamSide};
+use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
 use crate::heroes::instance::HeroInstance;
 use crate::heroes::roster::soldier::SOLDIER;
 use crate::player::{camera::PlayerCamera, input::InputState};
@@ -38,6 +38,7 @@ pub fn spawn_player(mut commands: Commands) {
     commands
         .spawn((
             (
+                GameWorld,
                 Player::default(),
                 Team(TeamSide::Blue),
                 DisplayName("You".to_string()),

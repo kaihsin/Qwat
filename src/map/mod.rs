@@ -1,6 +1,6 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
-use crate::game::{SpawnPoint, TeamSide};
+use crate::game::{GameWorld, SpawnPoint, TeamSide};
 
 pub struct MapPlugin;
 
@@ -33,23 +33,26 @@ fn spawn_test_map(
     });
 
     // ── Infinite physics ground ──────────────────────────────────────────────
-    commands.spawn((RigidBody::Static, Collider::half_space(Vec3::Y), Transform::default()));
+    commands.spawn((GameWorld, RigidBody::Static, Collider::half_space(Vec3::Y), Transform::default()));
 
     // ── Visible field (grass + spawn zone tiles) ─────────────────────────────
     // Main play area: 30 wide × 42 long  (z = -21 to +21)
     commands.spawn((
+        GameWorld,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(30.0, 42.0))),
         MeshMaterial3d(grass_mat),
         Transform::default(),
     ));
     // Blue spawn tile (z = +21 to +30)
     commands.spawn((
+        GameWorld,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(30.0, 9.0))),
         MeshMaterial3d(spawn_mat),
         Transform::from_xyz(0.0, 0.01, 25.5),
     ));
     // Red spawn tile (z = -21 to -30)
     commands.spawn((
+        GameWorld,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(30.0, 9.0))),
         MeshMaterial3d(spawn_red_mat),
         Transform::from_xyz(0.0, 0.01, -25.5),
@@ -110,7 +113,7 @@ fn spawn_test_map(
         Vec3::new( 0.0, 2.0, 25.0),
         Vec3::new( 5.0, 2.0, 25.0),
     ] {
-        commands.spawn((SpawnPoint { team: TeamSide::Blue }, Transform::from_translation(pos)));
+        commands.spawn((GameWorld, SpawnPoint { team: TeamSide::Blue }, Transform::from_translation(pos)));
     }
     // Red team (behind z = -21 divider)
     for pos in [
@@ -119,7 +122,7 @@ fn spawn_test_map(
         Vec3::new( 5.0, 2.0, -25.0),
         Vec3::new( 0.0, 2.0, -23.0),
     ] {
-        commands.spawn((SpawnPoint { team: TeamSide::Red }, Transform::from_translation(pos)));
+        commands.spawn((GameWorld, SpawnPoint { team: TeamSide::Red }, Transform::from_translation(pos)));
     }
 }
 
@@ -131,6 +134,7 @@ fn spawn_wall(
     size: Vec3,
 ) {
     commands.spawn((
+        GameWorld,
         Mesh3d(meshes.add(Cuboid::new(size.x, size.y, size.z))),
         MeshMaterial3d(material),
         Transform::from_translation(pos),
@@ -141,6 +145,7 @@ fn spawn_wall(
 
 fn spawn_lights(mut commands: Commands) {
     commands.spawn((
+        GameWorld,
         DirectionalLight {
             illuminance: 10_000.0,
             shadows_enabled: true,
@@ -148,9 +153,12 @@ fn spawn_lights(mut commands: Commands) {
         },
         Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.8, -0.4, 0.0)),
     ));
-    commands.spawn(AmbientLight {
-        color: Color::WHITE,
-        brightness: 200.0,
-        affects_lightmapped_meshes: false,
-    });
+    commands.spawn((
+        GameWorld,
+        AmbientLight {
+            color: Color::WHITE,
+            brightness: 200.0,
+            affects_lightmapped_meshes: false,
+        },
+    ));
 }

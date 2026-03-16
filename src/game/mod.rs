@@ -19,6 +19,11 @@ pub struct Team(pub TeamSide);
 
 // ── Spatial markers ───────────────────────────────────────────────────────────
 
+/// Marker for every entity spawned as part of an active match.
+/// All entities with this component are despawned when leaving `AppState::InGame`.
+#[derive(Component)]
+pub struct GameWorld;
+
 #[derive(Component)]
 pub struct SpawnPoint {
     pub team: TeamSide,
@@ -131,11 +136,18 @@ impl Plugin for GamePlugin {
                 Update,
                 (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed)
                     .run_if(in_state(AppState::InGame)),
-            );
+            )
+            .add_systems(OnExit(AppState::InGame), despawn_game_world);
     }
 }
 
 // ── Systems ───────────────────────────────────────────────────────────────────
+
+fn despawn_game_world(mut commands: Commands, query: Query<Entity, With<GameWorld>>) {
+    for e in &query {
+        commands.entity(e).despawn();
+    }
+}
 
 /// Register all named entities in the scoreboard once after startup.
 fn register_entities(

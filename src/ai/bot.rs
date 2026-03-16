@@ -1,7 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use crate::game::{DisplayName, Respawning, Scoreboard, SpawnPoint, Team, TeamSide};
+use crate::game::{DisplayName, GameWorld, Respawning, Scoreboard, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
 use crate::weapons::damage::Health;
 use crate::weapons::hitscan::{Weapon, WeaponType};
@@ -48,6 +48,7 @@ pub fn spawn_bots(
         let entity = commands
             .spawn((
                 (
+                    GameWorld,
                     BotController { target: None },
                     Team(TeamSide::Red),
                     DisplayName(name.to_string()),
