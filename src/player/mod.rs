@@ -1,5 +1,6 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions};
 
 pub mod camera;
 pub mod controller;
@@ -12,15 +13,21 @@ use crate::game::Respawning;
 
 pub use input::InputState;
 
+/// Whether the game intends the cursor to be locked (independent of OS state).
+#[derive(Resource)]
+pub struct CursorLocked(pub bool);
+
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InputState>()
             .init_resource::<MouseSettings>()
+            .insert_resource(CursorLocked(true))
             .add_systems(Startup, (spawn_player, setup_cursor))
             .add_systems(PreUpdate, gather_input)
             .add_systems(Update, toggle_cursor_lock)
+            .add_systems(Update, enforce_cursor_state)
             // Yaw and pitch are frame-rate-driven for smooth look
             .add_systems(Update, (update_player_yaw, update_camera_pitch))
             .add_systems(Update, reset_camera_on_respawn)
@@ -34,10 +41,42 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-fn setup_cursor(mut cursor_options: Query<&mut bevy::window::CursorOptions>) {
+fn apply_cursor(options: &mut CursorOptions, locked: bool) {
+    options.grab_mode = if locked { CursorGrabMode::Locked } else { CursorGrabMode::None };
+    options.visible = !locked;
+}
+
+fn setup_cursor(
+    mut cursor_options: Query<&mut CursorOptions>,
+    locked: Res<CursorLocked>,
+) {
     let Ok(mut options) = cursor_options.single_mut() else { return };
-    options.grab_mode = bevy::window::CursorGrabMode::Locked;
-    options.visible = false;
+    apply_cursor(&mut options, locked.0);
+}
+
+fn toggle_cursor_lock(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mut cursor_options: Query<&mut CursorOptions>,
+    mut locked: ResMut<CursorLocked>,
+) {
+    if keyboard.just_pressed(KeyCode::SuperLeft) || keyboard.just_pressed(KeyCode::SuperRight) {
+        locked.0 = !locked.0;
+        let Ok(mut options) = cursor_options.single_mut() else { return };
+        apply_cursor(&mut options, locked.0);
+    }
+}
+
+/// Every frame, ensure the actual OS cursor state matches the intended CursorLocked state.
+/// This recovers automatically if the OS force-releases the grab (Win key, Alt-Tab, etc.).
+fn enforce_cursor_state(
+    mut cursor_options: Query<&mut CursorOptions>,
+    locked: Res<CursorLocked>,
+) {
+    let Ok(mut options) = cursor_options.single_mut() else { return };
+    let expected_grab = if locked.0 { CursorGrabMode::Locked } else { CursorGrabMode::None };
+    if options.grab_mode != expected_grab || options.visible == locked.0 {
+        apply_cursor(&mut options, locked.0);
+    }
 }
 
 /// When the player's Respawning component is removed (respawn complete), reset camera pitch.
@@ -54,21 +93,5 @@ fn reset_camera_on_respawn(
                 tf.rotation = Quat::IDENTITY;
             }
         }
-    }
-}
-
-fn toggle_cursor_lock(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut cursor_options: Query<&mut bevy::window::CursorOptions>,
-) {
-    if keyboard.just_pressed(KeyCode::SuperLeft) || keyboard.just_pressed(KeyCode::SuperRight) {
-        let Ok(mut options) = cursor_options.single_mut() else { return };
-        let locked = options.grab_mode == bevy::window::CursorGrabMode::Locked;
-        options.grab_mode = if locked {
-            bevy::window::CursorGrabMode::None
-        } else {
-            bevy::window::CursorGrabMode::Locked
-        };
-        options.visible = locked;
     }
 }

@@ -1,12 +1,9 @@
 use avian3d::prelude::*;
-use bevy::ecs::message::MessageWriter;
 use bevy::prelude::*;
 
 use crate::game::{DisplayName, Respawning, Scoreboard, SpawnPoint, Team, TeamSide};
-use crate::heroes::instance::HeroInstance;
 use crate::heroes::roster::soldier::SOLDIER;
-use crate::player::controller::Player;
-use crate::weapons::damage::{DamageEvent, Health};
+use crate::weapons::damage::Health;
 use crate::weapons::hitscan::{Weapon, WeaponType};
 
 const BOT_SPEED: f32 = 4.5;
@@ -172,17 +169,19 @@ pub fn bot_move(
     }
 }
 
-/// Bots fire hitscan when target is in range, handle their own weapon timer + reload.
+/// Bots spawn visible projectiles when target is in range, handle weapon timer + reload.
 pub fn bot_attack(
     mut bot_query: Query<
         (Entity, &BotController, &Transform, &mut Weapon),
         Without<Respawning>,
     >,
     target_query: Query<&Transform>,
-    spatial_query: SpatialQuery,
-    mut damage_writer: MessageWriter<DamageEvent>,
+    assets: Option<Res<crate::weapons::projectile::ProjectileAssets>>,
+    mut commands: Commands,
     time: Res<Time>,
 ) {
+    let Some(assets) = assets else { return };
+
     for (bot_entity, controller, bot_tf, mut weapon) in &mut bot_query {
         weapon.fire_timer = (weapon.fire_timer - time.delta_secs()).max(0.0);
 
@@ -212,21 +211,22 @@ pub fn bot_attack(
 
         let eye = bot_tf.translation + EYE_OFFSET;
         let Ok(dir) = Dir3::new(to.normalize_or_zero()) else { continue };
-        let filter = SpatialQueryFilter::from_excluded_entities([bot_entity]);
+        let damage = match weapon.weapon_type {
+            WeaponType::Hitscan { damage, .. } => damage,
+            _ => 8.0,
+        };
 
-        if let Some(hit) = spatial_query.cast_ray(eye, dir, ATTACK_RANGE, true, &filter) {
-            // Only deal damage if the first thing we hit is the intended target
-            if hit.entity == target_entity {
-                damage_writer.write(DamageEvent {
-                    target: hit.entity,
-                    amount: match weapon.weapon_type {
-                        WeaponType::Hitscan { damage, .. } => damage,
-                        _ => 18.0,
-                    },
-                    source: bot_entity,
-                });
-            }
-        }
+        commands.spawn((
+            Mesh3d(assets.mesh.clone()),
+            MeshMaterial3d(assets.bot_material.clone()),
+            Transform::from_translation(eye),
+            crate::weapons::projectile::Projectile {
+                damage,
+                source: bot_entity,
+                velocity: *dir * 70.0,
+                lifetime: Timer::from_seconds(1.5, TimerMode::Once),
+            },
+        ));
 
         weapon.ammo -= 1;
         weapon.fire_timer = 1.0 / weapon.fire_rate;

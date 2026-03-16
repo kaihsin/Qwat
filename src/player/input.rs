@@ -30,7 +30,7 @@ pub struct MouseSettings {
 
 impl Default for MouseSettings {
     fn default() -> Self {
-        Self { sensitivity: 0.002 }
+        Self { sensitivity: 0.0010 }
     }
 }
 

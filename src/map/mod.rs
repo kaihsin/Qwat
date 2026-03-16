@@ -72,36 +72,36 @@ fn spawn_test_map(
             Vec3::new( 9.0, 1.5, z), Vec3::new(12.0, 3.0, 0.8));
     }
 
-    // ── Side walls (along the play area only, not inside spawn zones) ────────
+    // ── Side walls (boundary — tall enough to never shoot over) ─────────────
     for x in [14.6_f32, -14.6_f32] {
         spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-            Vec3::new(x, 1.25, 0.0), Vec3::new(1.0, 2.5, 42.0));
+            Vec3::new(x, 2.25, 0.0), Vec3::new(1.0, 4.5, 42.0));
     }
 
     // ── Cover boxes ──────────────────────────────────────────────────────────
-    // Centre cluster
+    // Centre cluster — tall: fully blocks line of sight
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new(-4.5, 0.75, 0.0), Vec3::new(2.5, 1.5, 1.0));
+        Vec3::new(-4.5, 1.25, 0.0), Vec3::new(2.5, 2.5, 1.0));
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new( 4.5, 0.75, 0.0), Vec3::new(2.5, 1.5, 1.0));
+        Vec3::new( 4.5, 1.25, 0.0), Vec3::new(2.5, 2.5, 1.0));
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new( 0.0, 0.75, 0.0), Vec3::new(1.0, 1.5, 3.0));
+        Vec3::new( 0.0, 1.25, 0.0), Vec3::new(1.0, 2.5, 3.0));
 
-    // Mid-field flanks (blue side)
+    // Mid-field flanks (blue side) — tall pillars + shorter cross wall
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new(-10.0, 0.75, 9.0), Vec3::new(1.5, 1.5, 4.0));
+        Vec3::new(-10.0, 1.75, 9.0), Vec3::new(1.5, 3.5, 4.0));
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new( 10.0, 0.75, 9.0), Vec3::new(1.5, 1.5, 4.0));
+        Vec3::new( 10.0, 1.75, 9.0), Vec3::new(1.5, 3.5, 4.0));
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new(  0.0, 0.75, 12.0), Vec3::new(4.0, 1.5, 1.0));
+        Vec3::new(  0.0, 1.0, 12.0), Vec3::new(4.0, 2.0, 1.0));
 
-    // Mid-field flanks (red side)
+    // Mid-field flanks (red side) — tall pillars + shorter cross wall
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new(-10.0, 0.75, -9.0), Vec3::new(1.5, 1.5, 4.0));
+        Vec3::new(-10.0, 1.75, -9.0), Vec3::new(1.5, 3.5, 4.0));
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new( 10.0, 0.75, -9.0), Vec3::new(1.5, 1.5, 4.0));
+        Vec3::new( 10.0, 1.75, -9.0), Vec3::new(1.5, 3.5, 4.0));
     spawn_wall(&mut commands, &mut meshes, wall_mat.clone(),
-        Vec3::new(  0.0, 0.75, -12.0), Vec3::new(4.0, 1.5, 1.0));
+        Vec3::new(  0.0, 1.0, -12.0), Vec3::new(4.0, 2.0, 1.0));
 
     // ── Spawn points ────────────────────────────────────────────────────────
     // Blue team (behind z = +21 divider)

@@ -123,7 +123,7 @@ pub fn fire_hitscan(
 
     commands.spawn((
         Mesh3d(assets.mesh.clone()),
-        MeshMaterial3d(assets.material.clone()),
+        MeshMaterial3d(assets.player_material.clone()),
         Transform::from_translation(origin),
         Projectile {
             damage,

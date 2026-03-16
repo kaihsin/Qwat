@@ -4,11 +4,14 @@ use bevy::prelude::*;
 
 use crate::weapons::damage::DamageEvent;
 
-/// Pre-built mesh + material for player projectiles — created once at startup.
+/// Pre-built mesh + materials for projectiles — created once at startup.
 #[derive(Resource)]
 pub struct ProjectileAssets {
     pub mesh: Handle<Mesh>,
-    pub material: Handle<StandardMaterial>,
+    /// Player bullet: bright yellow
+    pub player_material: Handle<StandardMaterial>,
+    /// Bot bullet: bright red-orange
+    pub bot_material: Handle<StandardMaterial>,
 }
 
 pub fn setup_projectile_assets(
@@ -18,9 +21,15 @@ pub fn setup_projectile_assets(
 ) {
     commands.insert_resource(ProjectileAssets {
         mesh: meshes.add(Sphere::new(0.06)),
-        material: materials.add(StandardMaterial {
+        player_material: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.9, 0.3),
             emissive: LinearRgba::new(5.0, 3.5, 0.5, 1.0),
+            unlit: true,
+            ..default()
+        }),
+        bot_material: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.3, 0.1),
+            emissive: LinearRgba::new(5.0, 1.0, 0.2, 1.0),
             unlit: true,
             ..default()
         }),
@@ -41,6 +50,7 @@ pub fn move_projectiles(
     mut commands: Commands,
     mut projectile_query: Query<(Entity, &mut Projectile, &mut Transform)>,
     spatial_query: SpatialQuery,
+    has_health: Query<(), With<crate::weapons::damage::Health>>,
     time: Res<Time>,
     mut damage_writer: MessageWriter<DamageEvent>,
 ) {
@@ -75,11 +85,14 @@ pub fn move_projectiles(
             },
             &filter,
         ) {
-            damage_writer.write(DamageEvent {
-                target: hit.entity,
-                amount: projectile.damage,
-                source: projectile.source,
-            });
+            // Only deal damage (and trigger hit marker) if the target can take damage
+            if has_health.contains(hit.entity) {
+                damage_writer.write(DamageEvent {
+                    target: hit.entity,
+                    amount: projectile.damage,
+                    source: projectile.source,
+                });
+            }
             commands.entity(entity).despawn();
         } else {
             transform.translation += movement;

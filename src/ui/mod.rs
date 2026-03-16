@@ -1,3 +1,4 @@
+use avian3d::prelude::*;
 use bevy::ecs::message::MessageReader;
 use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass};
@@ -94,11 +95,12 @@ fn draw_hud(
     hit_indicators: Res<HitIndicators>,
     weapon_query: Query<&Weapon, With<Player>>,
     hero_query: Query<&HeroInstance, With<Player>>,
-    player_health_query: Query<&Health, With<Player>>,
+    player_health_query: Query<(Entity, &Health), With<Player>>,
     player_respawn_query: Query<&Respawning, With<Player>>,
     // For world-space health bars
     camera_query: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
-    health_query: Query<(&Health, &GlobalTransform, Has<Friendly>), Without<Player>>,
+    health_query: Query<(Entity, &Health, &GlobalTransform, Has<Friendly>), Without<Player>>,
+    spatial_query: SpatialQuery,
     // Game state
     keyboard: Res<ButtonInput<KeyCode>>,
     match_state: Res<MatchState>,
@@ -248,8 +250,8 @@ fn draw_hud(
     // ── Hit direction indicators (red arc at screen edge) ─────────────────
     if !hit_indicators.0.is_empty() {
         let radius = (screen.width().min(screen.height()) * 0.3).max(80.0);
-        let arc_half = std::f32::consts::PI / 6.0; // ±30° arc
-        let arc_steps = 12_usize;
+        let arc_half = std::f32::consts::PI / 12.0; // ±15° → 30° total arc
+        let arc_steps = 8_usize;
         let ind_painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
             "hit_indicators".into(),
@@ -279,6 +281,8 @@ fn draw_hud(
     }
 
     // ── World-space health bars ────────────────────────────────────────────
+    let player_entity = player_health_query.single().map(|(e, _)| e).ok();
+
     if let Ok((camera, cam_gt)) = camera_query.single() {
         let bar_w = 54.0_f32;
         let bar_h = 6.0_f32;
@@ -287,9 +291,30 @@ fn draw_hud(
             "health_bars".into(),
         ));
 
-        for (health, world_gt, is_friendly) in &health_query {
+        for (entity, health, world_gt, is_friendly) in &health_query {
+            let body_pos = world_gt.translation();
+
+            // Line-of-sight check: skip if something blocks the view.
+            // Exclude the player's own collider so the ray isn't stopped immediately.
+            let cam_pos = cam_gt.translation();
+            let to_entity = body_pos - cam_pos;
+            let dist = to_entity.length();
+            if dist > 0.1 {
+                if let Ok(dir) = Dir3::new(to_entity / dist) {
+                    let filter = match player_entity {
+                        Some(pe) => SpatialQueryFilter::from_excluded_entities([pe]),
+                        None => SpatialQueryFilter::default(),
+                    };
+                    if let Some(hit) = spatial_query.cast_ray(cam_pos, dir, dist - 0.1, true, &filter) {
+                        if hit.entity != entity {
+                            continue; // occluded by wall or other object
+                        }
+                    }
+                }
+            }
+
             // Project world position to screen (slightly above the capsule top)
-            let world_pos = world_gt.translation() + Vec3::Y * 1.8;
+            let world_pos = body_pos + Vec3::Y * 1.8;
             let Ok(vp) = camera.world_to_viewport(cam_gt, world_pos) else { continue };
             let sp = egui::pos2(vp.x, vp.y);
 
@@ -343,7 +368,7 @@ fn draw_hud(
     }
 
     // ── Player health bar (bottom-left) ───────────────────────────────────
-    if let Ok(hp) = player_health_query.single() {
+    if let Ok((_, hp)) = player_health_query.single() {
         let bar_w = 220.0_f32;
         let bar_h = 16.0_f32;
         let x = screen.min.x + 18.0;
