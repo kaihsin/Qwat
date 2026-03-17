@@ -60,7 +60,7 @@ pub fn gather_input(
 ) {
     let b = &settings.bindings;
 
-    // Reset per-frame fields
+    // Reset per-frame fields (jump is NOT reset here — consumed in move_player)
     input.fire_primary = false;
     input.fire_secondary = false;
     input.fire_reload = false;
@@ -140,5 +140,6 @@ mod tests {
         let kb = ButtonInput::<KeyCode>::default();
         let mb = pressed_mb(MouseButton::Left);
         assert!(binding_just_pressed(&Binding::Mouse(MouseButton::Left), &kb, &mb));
+        assert!(!binding_just_pressed(&Binding::Mouse(MouseButton::Right), &kb, &mb));
     }
 }
