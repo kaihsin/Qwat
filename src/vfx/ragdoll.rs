@@ -37,7 +37,7 @@ pub fn handle_ragdoll(
             })),
             Transform::from_translation(pos),
             RigidBody::Dynamic,
-            Collider::capsule(0.3, 1.0),
+            Collider::capsule(0.3, 0.5),
             AngularVelocity(Vec3::new(3.0, 1.5, -2.5)),
             DespawnAfter(Timer::from_seconds(6.0, TimerMode::Once)),
         ));

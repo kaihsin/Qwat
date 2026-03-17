@@ -67,14 +67,14 @@ fn spawn_vfx(
                 commands.spawn((
                     ParticleEffect::new(assets.muzzle_flash.clone()),
                     Transform::from_translation(*origin).with_rotation(rotation),
-                    crate::game::DespawnAfter(Timer::from_seconds(0.5, TimerMode::Once)),
+                    crate::game::DespawnAfter(Timer::from_seconds(0.15, TimerMode::Once)),
                 ));
             }
             VfxEvent::HitImpact { position } => {
                 commands.spawn((
                     ParticleEffect::new(assets.hit_impact.clone()),
                     Transform::from_translation(*position),
-                    crate::game::DespawnAfter(Timer::from_seconds(0.5, TimerMode::Once)),
+                    crate::game::DespawnAfter(Timer::from_seconds(0.4, TimerMode::Once)),
                 ));
             }
             VfxEvent::ProjectileTrail { entity } => {
@@ -94,7 +94,7 @@ fn spawn_vfx(
                     commands.spawn((
                         ParticleEffect::new(assets.tactical_visor_pulse.clone()),
                         Transform::from_translation(*position),
-                        crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
+                        crate::game::DespawnAfter(Timer::from_seconds(0.6, TimerMode::Once)),
                     ));
                 }
             },
