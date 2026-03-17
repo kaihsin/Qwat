@@ -1005,10 +1005,12 @@ fn draw_settings_panel(
                         };
                     }
                     show_settings.0 = false;
+                    pending_rebind.0 = None;
                     draft.0 = None;
                 }
                 if ui.button("Cancel").clicked() {
                     show_settings.0 = false;
+                    pending_rebind.0 = None;
                     draft.0 = None;
                 }
             });
