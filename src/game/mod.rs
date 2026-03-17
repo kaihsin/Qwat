@@ -33,6 +33,26 @@ pub struct SpawnPoint {
     pub team: TeamSide,
 }
 
+// ── Despawn after timer ───────────────────────────────────────────────────────
+
+/// Despawn this entity after the timer elapses.
+/// Used by ragdoll corpses and one-shot VFX entities.
+#[derive(Component)]
+pub struct DespawnAfter(pub Timer);
+
+pub fn tick_despawn(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut query: Query<(Entity, &mut DespawnAfter)>,
+) {
+    for (entity, mut marker) in &mut query {
+        marker.0.tick(time.delta());
+        if marker.0.just_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 // ── Respawn ───────────────────────────────────────────────────────────────────
 
 #[derive(Component)]
@@ -151,7 +171,7 @@ impl Plugin for GamePlugin {
             )
             .add_systems(
                 Update,
-                (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed)
+                (track_deaths, tick_respawning, tick_spawn_shield, tick_match, tick_kill_feed, tick_despawn)
                     .run_if(in_state(AppState::InGame)),
             )
             // Despawn only when returning to MainMenu (covers both InGame→Menu and Paused→Menu).
@@ -329,4 +349,39 @@ fn tick_kill_feed(mut kill_feed: ResMut<KillFeed>, time: Res<Time>) {
         entry.timer -= time.delta_secs();
     }
     kill_feed.0.retain(|e| e.timer > 0.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::time::TimeUpdateStrategy;
+
+    #[test]
+    fn despawn_after_removes_entity_when_timer_expires() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_systems(Update, tick_despawn)
+            // Each call to app.update() advances time by 60 ms of real (and virtual) time.
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(60),
+            ));
+
+        let entity = app
+            .world_mut()
+            .spawn(DespawnAfter(Timer::from_seconds(0.1, TimerMode::Once)))
+            .id();
+
+        // First update: delta is 0 (no previous instant), timer stays at 0 ms
+        app.update();
+        assert!(app.world().get_entity(entity).is_ok(), "entity should still exist after first tick");
+
+        // Second update: delta = 60 ms, timer reaches 60 ms — not expired yet
+        app.update();
+        assert!(app.world().get_entity(entity).is_ok(), "entity should still exist after second tick");
+
+        // Third update: delta = 60 ms, timer reaches 120 ms — just_finished fires
+        app.update();
+
+        assert!(app.world().get_entity(entity).is_err(), "entity should have been despawned");
+    }
 }
