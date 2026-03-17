@@ -188,17 +188,17 @@ fn tactical_visor_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<Effe
     let lifetime = writer.lit(0.5_f32).expr();
     let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
 
-    // Spawn on sphere surface for full radial burst
+    // Spawn on a large sphere around the player so particles are visible in first-person
     let center = writer.lit(Vec3::ZERO).expr();
-    let radius = writer.lit(0.1_f32).expr();
+    let radius = writer.lit(1.5_f32).expr();
     let init_pos = SetPositionSphereModifier {
         center,
         radius,
         dimension: ShapeDimension::Surface,
     };
 
-    // Strong outward velocity for pulse effect
-    let speed = writer.lit(6.0_f32).expr();
+    // Slow outward drift so the burst lingers in view
+    let speed = writer.lit(2.0_f32).expr();
     let init_vel = SetVelocitySphereModifier { center, speed };
 
     let module = writer.finish();
