@@ -27,16 +27,17 @@ src/vfx/
 
 ```rust
 pub enum VfxEvent {
-    MuzzleFlash { origin: Vec3, direction: Vec3 },
-    HitImpact   { position: Vec3 },
+    MuzzleFlash     { origin: Vec3, direction: Vec3 },
+    HitImpact       { position: Vec3 },
+    ProjectileTrail { entity: Entity },
     AbilityActivate { kind: AbilityVfxKind, position: Vec3 },
-    Death       { entity: Entity },
+    Death           { entity: Entity },
 }
 
 pub enum AbilityVfxKind { BioticField, TacticalVisor }
 ```
 
-`VfxEvent` is a Bevy message (same pattern as `DamageEvent`). All callers write events; `spawn_vfx` reads and spawns. No caller touches hanabi directly.
+`VfxEvent` is a Bevy message (same pattern as `DamageEvent`). All callers write events; `spawn_vfx` reads and spawns. No caller touches hanabi directly. `app.add_message::<VfxEvent>()` is registered in `VfxPlugin::build`.
 
 ### VfxAssets resource
 
@@ -55,19 +56,22 @@ Pre-built `Handle<EffectAsset>` for each effect, initialized in `VfxPlugin::buil
 ### Hit Impact
 - ~30 red-orange spark particles at hit position
 - Hemisphere scatter, 0.3s lifetime, no loop
-- Triggered by `DamageEvent` — requires `hit_position: Option<Vec3>` (see dependency change below)
-- Skipped silently if `hit_position` is `None`
+- `VfxEvent::HitImpact { position }` is emitted directly from the two hit callsites:
+  - `move_projectiles` in `projectile.rs`: position computed from collision point
+  - `fire_hitscan` in `hitscan.rs`: position computed from raycast hit distance
+- `DamageEvent` is **not** modified — hit position is available at the callsites without piggybacking on the damage message
 
 ### Projectile Trail
-- Looping `ParticleEffect` component added directly to the projectile entity at spawn
+- Looping `ParticleEffect` component inserted onto the projectile entity by `spawn_vfx`
 - ~15 active white/blue particles emitting backward along velocity
 - Cleaned up automatically when the projectile entity despawns
-- **Exception:** added directly at spawn in `fire_hitscan`, not via `VfxEvent`, since it must be parented to the projectile entity
+- Emitted as `VfxEvent::ProjectileTrail { entity }` from both `fire_hitscan` and `bot_attack` at projectile spawn time; `spawn_vfx` looks up the entity and calls `commands.entity(entity).insert(ParticleEffect {...})`
+- Both callsites must capture the spawned entity ID before emitting: `let projectile_entity = commands.spawn((...)).id();` then `vfx_writer.write(VfxEvent::ProjectileTrail { entity: projectile_entity });`
 
 ### Biotic Field Glow
-- Looping ring of ~40 green particles
-- Attached as a child entity to the `BioticField` entity at field spawn
-- Despawned with the field entity
+- Looping ring of ~40 green particles spawned at the field's world position
+- `VfxEvent::AbilityActivate { kind: BioticField, position }` carries the position; `spawn_vfx` spawns a new `ParticleEffect` entity at that position (not a child, since the event carries no entity handle)
+- The biotic field is a static disc so no following is needed; the glow entity carries its own `DespawnAfter` timer matching the field duration
 
 ### Tactical Visor Pulse
 - Radial burst of ~50 cyan particles around the player camera origin
@@ -75,10 +79,13 @@ Pre-built `Handle<EffectAsset>` for each effect, initialized in `VfxPlugin::buil
 - Fires on ability activation
 
 ### Death Ragdoll
-- On `DeathEvent`: switch dead entity's `LockedAxes` to allow rotation (fully dynamic)
-- Apply a random directional impulse to send the body tumbling
-- Attach `DespawnAfter(Timer::from_seconds(3.0, TimerMode::Once))` for cleanup
-- No new joint constraints needed — avian3d physics handles tumble automatically
+- Ragdoll applies only to **non-player entities** (bot corpses). The player entity is excluded because the existing respawn system in `game/mod.rs` (`track_deaths` + `tick_respawning`) already owns the player death lifecycle and must keep the entity alive through respawn.
+- On `VfxEvent::Death { entity }`: if the entity does **not** have the `Player` component:
+  - Switch `LockedAxes` to allow rotation (fully dynamic)
+  - Apply a random directional impulse for tumble
+  - Attach `DespawnAfter(Timer::from_seconds(6.0, TimerMode::Once))` — long enough for the ragdoll to be visually satisfying; by the time `tick_despawn` fires, `tick_respawning` will have already moved the entity underground (`y = -100.0`) so it is no longer visible
+- `DespawnAfter` is defined in `src/game/mod.rs` (shared utility, not in `ragdoll.rs`) so `tick_despawn` can be registered in `GamePlugin`
+- No new joint constraints needed — avian3d handles tumble automatically once rotation is unlocked
 
 ---
 
@@ -87,29 +94,35 @@ Pre-built `Handle<EffectAsset>` for each effect, initialized in `VfxPlugin::buil
 All systems run in `Update`:
 
 ```
-fire_hitscan        → writes VfxEvent::MuzzleFlash
-apply_damage_system → writes VfxEvent::HitImpact (already writes DeathEvent)
-use_abilities       → writes VfxEvent::AbilityActivate
-death_to_vfx        → reads DeathEvent, writes VfxEvent::Death
+fire_hitscan     → writes VfxEvent::MuzzleFlash, VfxEvent::HitImpact, VfxEvent::ProjectileTrail
+bot_attack       → writes VfxEvent::ProjectileTrail
+move_projectiles → writes VfxEvent::HitImpact
+use_abilities    → writes VfxEvent::AbilityActivate (biotic field + tactical visor branches)
+death_to_vfx     → reads DeathEvent, writes VfxEvent::Death
 
-spawn_vfx           → reads all VfxEvent, spawns ParticleEffect entities
-tick_despawn        → ticks DespawnAfter timers, despawns finished entities
+spawn_vfx        → reads all VfxEvent, spawns/inserts ParticleEffect entities
+tick_despawn     → ticks DespawnAfter timers, despawns finished entities (in GamePlugin)
 ```
 
-`spawn_vfx` is ordered `.after()` all writer systems. `tick_despawn` is a generic system reusable for ragdoll cleanup and any future timed despawns.
+`spawn_vfx` is ordered `.after()` all writer systems. `death_to_vfx` and the existing `track_deaths` system in `GamePlugin` both read `DeathEvent` independently in the same frame — Bevy messages support multiple readers, so ordering between them is not significant. `VfxAssets` is initialized via `add_systems(Startup, setup_vfx_assets)` registered in `VfxPlugin::build` (same pattern as `setup_projectile_assets` and `setup_biotic_field_assets`).
+
+All `Update` systems (`spawn_vfx`, `death_to_vfx`, `tick_despawn`) must be guarded with `.run_if(in_state(AppState::InGame))`, matching the convention used in `WeaponsPlugin` and `GamePlugin`.
+
+`use_abilities` requires a `MessageWriter<VfxEvent>` added to its parameter list. The two emission callsites within `use_abilities` are:
+1. Biotic field branch (E): emit `VfxEvent::AbilityActivate { kind: BioticField, position: land }` after `hero.abilities.e.activate()`
+2. Tactical visor branch (Q): emit `VfxEvent::AbilityActivate { kind: TacticalVisor, position: cam_pos }` after `hero.abilities.ult.activate()`
 
 ---
 
 ## Dependency Changes
 
-### `DamageEvent` (`src/weapons/damage.rs`)
-Add `pub hit_position: Option<Vec3>`.
-- `hitscan.rs`: fill from raycast hit point
-- `projectile.rs`: fill from collision position
-- All existing consumers (`apply_damage_system`, HUD hit marker, kill feed) are unaffected — the field is additive
-
 ### `Cargo.toml`
 Add `bevy_hanabi = "0.18"`.
+
+### `src/main.rs`
+Register `VfxPlugin` alongside existing plugins.
+
+No changes to `DamageEvent` — hit position is read directly at the callsites in `fire_hitscan` and `move_projectiles`.
 
 ---
 
@@ -119,7 +132,7 @@ No automated tests (VFX is render-world only). Verification is by:
 
 1. **Compile-time**: `spawn_vfx` exhaustively matches all `VfxEvent` variants — compiler enforces no variant is silently skipped
 2. **Manual smoke test checklist**:
-   - [ ] Fire weapon → muzzle flash appears and vanishes within ~1 frame
+   - [ ] Fire weapon → muzzle flash appears and vanishes within ~3 frames at 60fps
    - [ ] Bullet in flight → trail visible behind projectile
    - [ ] Hit enemy → spark burst at contact point
    - [ ] Place biotic field → green particle ring appears and despawns with field
