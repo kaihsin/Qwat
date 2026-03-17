@@ -3,6 +3,7 @@ pub mod ragdoll;
 
 use bevy::ecs::message::{Message, MessageReader, MessageWriter};
 use bevy::prelude::*;
+use bevy_hanabi::ParticleEffect;
 
 use crate::AppState;
 use effects::{setup_vfx_assets, VfxAssets};
@@ -55,18 +56,51 @@ fn death_to_vfx(
 fn spawn_vfx(
     mut vfx_reader: MessageReader<VfxEvent>,
     assets: Option<Res<VfxAssets>>,
-    mut _commands: Commands,
+    mut commands: Commands,
 ) {
-    let Some(_assets) = assets else { return };
+    let Some(assets) = assets else { return };
 
     for event in vfx_reader.read() {
-        // exhaustive match — compiler enforces all variants are handled
         match event {
-            VfxEvent::MuzzleFlash { .. } => {}
-            VfxEvent::HitImpact { .. } => {}
-            VfxEvent::ProjectileTrail { .. } => {}
-            VfxEvent::AbilityActivate { .. } => {}
-            VfxEvent::Death { .. } => {}
+            VfxEvent::MuzzleFlash { origin, direction } => {
+                let rotation = Quat::from_rotation_arc(Vec3::Z, direction.normalize_or_zero());
+                commands.spawn((
+                    ParticleEffect::new(assets.muzzle_flash.clone()),
+                    Transform::from_translation(*origin).with_rotation(rotation),
+                    crate::game::DespawnAfter(Timer::from_seconds(0.5, TimerMode::Once)),
+                ));
+            }
+            VfxEvent::HitImpact { position } => {
+                commands.spawn((
+                    ParticleEffect::new(assets.hit_impact.clone()),
+                    Transform::from_translation(*position),
+                    crate::game::DespawnAfter(Timer::from_seconds(0.5, TimerMode::Once)),
+                ));
+            }
+            VfxEvent::ProjectileTrail { entity } => {
+                commands
+                    .entity(*entity)
+                    .insert(ParticleEffect::new(assets.projectile_trail.clone()));
+            }
+            VfxEvent::AbilityActivate { kind, position } => match kind {
+                AbilityVfxKind::BioticField { duration_secs } => {
+                    commands.spawn((
+                        ParticleEffect::new(assets.biotic_field_glow.clone()),
+                        Transform::from_translation(*position),
+                        crate::game::DespawnAfter(Timer::from_seconds(*duration_secs, TimerMode::Once)),
+                    ));
+                }
+                AbilityVfxKind::TacticalVisor => {
+                    commands.spawn((
+                        ParticleEffect::new(assets.tactical_visor_pulse.clone()),
+                        Transform::from_translation(*position),
+                        crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
+                    ));
+                }
+            },
+            VfxEvent::Death { .. } => {
+                // Handled by handle_ragdoll — nothing to spawn here
+            }
         }
     }
 }
