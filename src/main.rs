@@ -10,6 +10,7 @@ mod map;
 mod player;
 mod settings;
 mod ui;
+mod vfx;
 mod weapons;
 
 #[derive(States, Default, Clone, Eq, PartialEq, Debug, Hash)]
@@ -23,6 +24,8 @@ pub enum AppState {
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
+        .add_plugins(bevy_hanabi::HanabiPlugin)
+        .add_plugins(vfx::VfxPlugin)
         .add_plugins(PhysicsPlugins::default())
         .add_plugins(EguiPlugin::default())
         .init_state::<AppState>()
