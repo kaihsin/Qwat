@@ -65,12 +65,8 @@ fn spawn_vfx(
             VfxEvent::MuzzleFlash { .. } => {
                 // Disabled — particles appeared as visible squares in first-person view
             }
-            VfxEvent::HitImpact { position } => {
-                commands.spawn((
-                    ParticleEffect::new(assets.hit_impact.clone()),
-                    Transform::from_translation(*position),
-                    crate::game::DespawnAfter(Timer::from_seconds(0.4, TimerMode::Once)),
-                ));
+            VfxEvent::HitImpact { .. } => {
+                // Disabled — particles appeared as red squares
             }
             VfxEvent::ProjectileTrail { .. } => {
                 // Disabled — trail effect not desired
