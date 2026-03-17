@@ -1,6 +1,8 @@
 use avian3d::prelude::*;
 use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
 
 use crate::game::Respawning;
 use crate::heroes::instance::HeroInstance;
@@ -17,28 +19,52 @@ pub struct BioticField {
     pub timer: Timer,
 }
 
+/// Custom shader material for the biotic field disc.
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct BioticFieldMaterial {
+    /// x = elapsed time for animation
+    #[uniform(0)]
+    pub params: Vec4,
+}
+
+impl Material for BioticFieldMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/biotic_field.wgsl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+}
+
 /// Pre-built mesh + material for the biotic field ground disc.
 #[derive(Resource)]
 pub struct BioticFieldAssets {
     pub mesh: Handle<Mesh>,
-    pub material: Handle<StandardMaterial>,
+    pub material: Handle<BioticFieldMaterial>,
 }
 
 pub fn setup_biotic_field_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<BioticFieldMaterial>>,
 ) {
     commands.insert_resource(BioticFieldAssets {
-        // Unit-radius flat cylinder; scaled at spawn to match field radius
-        mesh: meshes.add(Cylinder::new(1.0, 0.06)),
-        material: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.15, 0.85, 0.35),
-            emissive: LinearRgba::new(0.4, 3.5, 0.8, 1.0),
-            unlit: true,
-            ..default()
-        }),
+        // Very thin cylinder — sides are invisible, top cap gets the shader
+        mesh: meshes.add(Cylinder::new(1.0, 0.002)),
+        material: materials.add(BioticFieldMaterial { params: Vec4::ZERO }),
     });
+}
+
+/// Advance the biotic field shader's time uniform each frame for animation.
+pub fn tick_biotic_field_material(
+    time: Res<Time>,
+    assets: Option<Res<BioticFieldAssets>>,
+    mut materials: ResMut<Assets<BioticFieldMaterial>>,
+) {
+    let Some(assets) = assets else { return };
+    if let Some(mat) = materials.get_mut(&assets.material) {
+        mat.params.x += time.delta_secs();
+    }
 }
 
 /// Tick cooldown and active timers on all hero instances.
