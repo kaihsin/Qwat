@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy::ecs::message::MessageWriter;
 
 use crate::game::Respawning;
 use crate::heroes::HeroInstance;
@@ -90,6 +91,7 @@ pub fn fire_hitscan(
     enemy_query: Query<(Entity, &GlobalTransform), (With<Health>, Without<Player>, Without<Friendly>)>,
     assets: Option<Res<ProjectileAssets>>,
     mut commands: Commands,
+    mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
 ) {
     let Some(assets) = assets else { return };
     let Ok((player_entity, mut weapon, is_respawning)) = player_query.single_mut() else { return };
@@ -121,7 +123,7 @@ pub fn fire_hitscan(
         *cam_forward
     };
 
-    commands.spawn((
+    let projectile_entity = commands.spawn((
         Mesh3d(assets.mesh.clone()),
         MeshMaterial3d(assets.player_material.clone()),
         Transform::from_translation(origin),
@@ -131,7 +133,15 @@ pub fn fire_hitscan(
             velocity: direction * 70.0,
             lifetime: Timer::from_seconds(2.0, TimerMode::Once),
         },
-    ));
+    )).id();
+
+    vfx_writer.write(crate::vfx::VfxEvent::MuzzleFlash {
+        origin,
+        direction,
+    });
+    vfx_writer.write(crate::vfx::VfxEvent::ProjectileTrail {
+        entity: projectile_entity,
+    });
 
     if !ult_active {
         weapon.ammo -= 1;
