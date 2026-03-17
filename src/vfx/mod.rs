@@ -62,13 +62,8 @@ fn spawn_vfx(
 
     for event in vfx_reader.read() {
         match event {
-            VfxEvent::MuzzleFlash { origin, direction } => {
-                let rotation = Quat::from_rotation_arc(Vec3::Z, direction.normalize_or_zero());
-                commands.spawn((
-                    ParticleEffect::new(assets.muzzle_flash.clone()),
-                    Transform::from_translation(*origin).with_rotation(rotation),
-                    crate::game::DespawnAfter(Timer::from_seconds(0.15, TimerMode::Once)),
-                ));
+            VfxEvent::MuzzleFlash { .. } => {
+                // Disabled — particles appeared as visible squares in first-person view
             }
             VfxEvent::HitImpact { position } => {
                 commands.spawn((
@@ -77,10 +72,8 @@ fn spawn_vfx(
                     crate::game::DespawnAfter(Timer::from_seconds(0.4, TimerMode::Once)),
                 ));
             }
-            VfxEvent::ProjectileTrail { entity } => {
-                commands
-                    .entity(*entity)
-                    .insert(ParticleEffect::new(assets.projectile_trail.clone()));
+            VfxEvent::ProjectileTrail { .. } => {
+                // Disabled — trail effect not desired
             }
             VfxEvent::AbilityActivate { kind, position } => match kind {
                 AbilityVfxKind::BioticField { duration_secs } => {
