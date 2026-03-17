@@ -1,5 +1,6 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
+use bevy::ecs::message::MessageWriter;
 
 use crate::game::{DisplayName, GameWorld, Respawning, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
@@ -176,6 +177,7 @@ pub fn bot_attack(
     target_query: Query<&Transform>,
     assets: Option<Res<crate::weapons::projectile::ProjectileAssets>>,
     mut commands: Commands,
+    mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
     time: Res<Time>,
 ) {
     let Some(assets) = assets else { return };
@@ -214,7 +216,7 @@ pub fn bot_attack(
             _ => 8.0,
         };
 
-        commands.spawn((
+        let projectile_entity = commands.spawn((
             Mesh3d(assets.mesh.clone()),
             MeshMaterial3d(assets.bot_material.clone()),
             Transform::from_translation(eye),
@@ -224,7 +226,11 @@ pub fn bot_attack(
                 velocity: *dir * 70.0,
                 lifetime: Timer::from_seconds(1.5, TimerMode::Once),
             },
-        ));
+        )).id();
+
+        vfx_writer.write(crate::vfx::VfxEvent::ProjectileTrail {
+            entity: projectile_entity,
+        });
 
         weapon.ammo -= 1;
         weapon.fire_timer = 1.0 / weapon.fire_rate;
