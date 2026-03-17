@@ -38,6 +38,10 @@ fn muzzle_flash_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset>
     let speed = writer.lit(8.0_f32).expr();
     let init_vel = SetVelocitySphereModifier { center, speed };
 
+    // Small particle size
+    let size = writer.lit(0.02_f32).expr();
+    let init_size = SetAttributeModifier::new(Attribute::SIZE, size);
+
     let module = writer.finish();
 
     // Yellow-orange gradient: bright yellow -> orange -> transparent
@@ -46,11 +50,12 @@ fn muzzle_flash_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset>
         Vec4::new(1.0, 0.4, 0.0, 0.0), // orange, fade out
     );
 
-    let effect = EffectAsset::new(4, SpawnerSettings::once(3.0.into()), module)
+    let effect = EffectAsset::new(2, SpawnerSettings::once(2.0.into()), module)
         .with_name("muzzle_flash")
         .init(init_pos)
         .init(init_vel)
         .init(init_lifetime)
+        .init(init_size)
         .render(ColorOverLifetimeModifier::new(gradient));
 
     effects.add(effect)
@@ -129,7 +134,7 @@ fn projectile_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAs
         Vec4::new(0.4, 0.6, 1.0, 0.0),     // light blue, transparent
     );
 
-    let effect = EffectAsset::new(5, SpawnerSettings::rate(5.0.into()), module)
+    let effect = EffectAsset::new(4, SpawnerSettings::rate(4.0.into()), module)
         .with_name("projectile_trail")
         .init(init_pos)
         .init(init_vel)
