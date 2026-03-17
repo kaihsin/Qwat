@@ -130,7 +130,7 @@ pub fn fire_hitscan(
         Projectile {
             damage,
             source: player_entity,
-            velocity: direction * 140.0,
+            velocity: direction * 170.0,
             lifetime: Timer::from_seconds(2.0, TimerMode::Once),
         },
     )).id();

@@ -223,7 +223,7 @@ pub fn bot_attack(
             crate::weapons::projectile::Projectile {
                 damage,
                 source: bot_entity,
-                velocity: *dir * 140.0,
+                velocity: *dir * 170.0,
                 lifetime: Timer::from_seconds(1.5, TimerMode::Once),
             },
         )).id();

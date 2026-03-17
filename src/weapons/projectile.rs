@@ -20,7 +20,7 @@ pub fn setup_projectile_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(ProjectileAssets {
-        mesh: meshes.add(Sphere::new(0.03)),
+        mesh: meshes.add(Sphere::new(0.02)),
         player_material: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.9, 0.3),
             emissive: LinearRgba::new(5.0, 3.5, 0.5, 1.0),
