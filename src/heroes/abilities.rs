@@ -21,11 +21,7 @@ pub struct BioticField {
 
 /// Custom shader material for the biotic field disc.
 #[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
-pub struct BioticFieldMaterial {
-    /// x = elapsed time for animation
-    #[uniform(0)]
-    pub params: Vec4,
-}
+pub struct BioticFieldMaterial {}
 
 impl Material for BioticFieldMaterial {
     fn fragment_shader() -> ShaderRef {
@@ -51,21 +47,10 @@ pub fn setup_biotic_field_assets(
     commands.insert_resource(BioticFieldAssets {
         // Very thin cylinder — sides are invisible, top cap gets the shader
         mesh: meshes.add(Cylinder::new(1.0, 0.002)),
-        material: materials.add(BioticFieldMaterial { params: Vec4::ZERO }),
+        material: materials.add(BioticFieldMaterial {}),
     });
 }
 
-/// Advance the biotic field shader's time uniform each frame for animation.
-pub fn tick_biotic_field_material(
-    time: Res<Time>,
-    assets: Option<Res<BioticFieldAssets>>,
-    mut materials: ResMut<Assets<BioticFieldMaterial>>,
-) {
-    let Some(assets) = assets else { return };
-    if let Some(mat) = materials.get_mut(&assets.material) {
-        mat.params.x += time.delta_secs();
-    }
-}
 
 /// Tick cooldown and active timers on all hero instances.
 pub fn tick_abilities(mut query: Query<&mut HeroInstance>, time: Res<Time>) {

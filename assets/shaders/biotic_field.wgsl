@@ -1,9 +1,6 @@
 #import bevy_pbr::forward_io::VertexOutput
+#import bevy_pbr::mesh_view_bindings::globals
 
-// params.x = elapsed time (updated each frame for animation)
-@group(2) @binding(0) var<uniform> params: vec4<f32>;
-
-const PI: f32 = 3.14159265;
 const TAU: f32 = 6.28318530;
 
 @fragment
@@ -18,7 +15,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     let theta = atan2(uv.y, uv.x);
-    let t = params.x;
+    let t = globals.time;
     var brightness = 0.0;
 
     // Animated dashed outer ring
