@@ -1,5 +1,6 @@
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
+use crate::settings::Binding;
 
 /// Abstraction over all per-frame player intent.
 /// Populated from local keyboard/mouse in singleplayer.
@@ -27,6 +28,28 @@ pub fn reset_input_state(mut input: ResMut<InputState>) {
     *input = InputState::default();
 }
 
+pub fn binding_pressed(
+    b: &Binding,
+    kb: &ButtonInput<KeyCode>,
+    mb: &ButtonInput<MouseButton>,
+) -> bool {
+    match b {
+        Binding::Key(k)   => kb.pressed(*k),
+        Binding::Mouse(m) => mb.pressed(*m),
+    }
+}
+
+pub fn binding_just_pressed(
+    b: &Binding,
+    kb: &ButtonInput<KeyCode>,
+    mb: &ButtonInput<MouseButton>,
+) -> bool {
+    match b {
+        Binding::Key(k)   => kb.just_pressed(*k),
+        Binding::Mouse(m) => mb.just_pressed(*m),
+    }
+}
+
 /// Gather raw input into `InputState` each frame.
 pub fn gather_input(
     keyboard: Res<ButtonInput<KeyCode>>,
@@ -35,34 +58,87 @@ pub fn gather_input(
     settings: Res<crate::settings::GameSettings>,
     mut input: ResMut<InputState>,
 ) {
-    // Reset per-frame fields (jump is NOT reset here — consumed in move_player)
+    let b = &settings.bindings;
+
+    // Reset per-frame fields
     input.fire_primary = false;
     input.fire_secondary = false;
     input.fire_reload = false;
 
     // Movement
     let mut move_dir = Vec2::ZERO;
-    if keyboard.pressed(KeyCode::KeyW) { move_dir.y += 1.0; }
-    if keyboard.pressed(KeyCode::KeyS) { move_dir.y -= 1.0; }
-    if keyboard.pressed(KeyCode::KeyA) { move_dir.x -= 1.0; }
-    if keyboard.pressed(KeyCode::KeyD) { move_dir.x += 1.0; }
+    if binding_pressed(&b.forward,  &keyboard, &mouse_buttons) { move_dir.y += 1.0; }
+    if binding_pressed(&b.backward, &keyboard, &mouse_buttons) { move_dir.y -= 1.0; }
+    if binding_pressed(&b.left,     &keyboard, &mouse_buttons) { move_dir.x -= 1.0; }
+    if binding_pressed(&b.right,    &keyboard, &mouse_buttons) { move_dir.x += 1.0; }
     input.move_dir = move_dir.normalize_or_zero();
 
-    input.sprint = keyboard.pressed(KeyCode::ShiftLeft);
-    if keyboard.just_pressed(KeyCode::Space) {
+    input.sprint = binding_pressed(&b.ability_shift, &keyboard, &mouse_buttons);
+    if binding_just_pressed(&b.jump, &keyboard, &mouse_buttons) {
         input.jump = true;
     }
 
     // Mouse look — AccumulatedMouseMotion sums all deltas for this frame
-    input.yaw_delta = -mouse_motion.delta.x * settings.mouse_sensitivity;
+    input.yaw_delta   = -mouse_motion.delta.x * settings.mouse_sensitivity;
     input.pitch_delta = -mouse_motion.delta.y * settings.mouse_sensitivity;
 
     // Fire
-    input.fire_primary = mouse_buttons.pressed(MouseButton::Left);
-    input.fire_secondary = mouse_buttons.pressed(MouseButton::Right);
-    input.fire_reload = keyboard.just_pressed(KeyCode::KeyR);
+    input.fire_primary  = binding_pressed(&b.fire, &keyboard, &mouse_buttons);
+    input.fire_secondary = mouse_buttons.pressed(MouseButton::Right); // not rebindable
+    input.fire_reload   = binding_just_pressed(&b.reload, &keyboard, &mouse_buttons);
 
-    input.ability_shift = keyboard.just_pressed(KeyCode::ShiftLeft);
-    input.ability_e = keyboard.just_pressed(KeyCode::KeyE);
-    input.ability_q = keyboard.just_pressed(KeyCode::KeyQ);
+    // Abilities
+    input.ability_shift = binding_just_pressed(&b.ability_shift, &keyboard, &mouse_buttons);
+    input.ability_e     = binding_just_pressed(&b.ability_e,     &keyboard, &mouse_buttons);
+    input.ability_q     = binding_just_pressed(&b.ultimate,      &keyboard, &mouse_buttons);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::prelude::*;
+    use crate::settings::Binding;
+
+    fn pressed_kb(key: KeyCode) -> ButtonInput<KeyCode> {
+        let mut kb = ButtonInput::<KeyCode>::default();
+        kb.press(key);
+        kb
+    }
+
+    fn pressed_mb(btn: MouseButton) -> ButtonInput<MouseButton> {
+        let mut mb = ButtonInput::<MouseButton>::default();
+        mb.press(btn);
+        mb
+    }
+
+    #[test]
+    fn binding_pressed_key_match() {
+        let kb = pressed_kb(KeyCode::KeyW);
+        let mb = ButtonInput::<MouseButton>::default();
+        assert!(binding_pressed(&Binding::Key(KeyCode::KeyW), &kb, &mb));
+        assert!(!binding_pressed(&Binding::Key(KeyCode::KeyS), &kb, &mb));
+    }
+
+    #[test]
+    fn binding_pressed_mouse_match() {
+        let kb = ButtonInput::<KeyCode>::default();
+        let mb = pressed_mb(MouseButton::Left);
+        assert!(binding_pressed(&Binding::Mouse(MouseButton::Left), &kb, &mb));
+        assert!(!binding_pressed(&Binding::Mouse(MouseButton::Right), &kb, &mb));
+    }
+
+    #[test]
+    fn binding_just_pressed_key_match() {
+        let kb = pressed_kb(KeyCode::Space);  // press() sets just_pressed too
+        let mb = ButtonInput::<MouseButton>::default();
+        assert!(binding_just_pressed(&Binding::Key(KeyCode::Space), &kb, &mb));
+        assert!(!binding_just_pressed(&Binding::Key(KeyCode::KeyW), &kb, &mb));
+    }
+
+    #[test]
+    fn binding_just_pressed_mouse_match() {
+        let kb = ButtonInput::<KeyCode>::default();
+        let mb = pressed_mb(MouseButton::Left);
+        assert!(binding_just_pressed(&Binding::Mouse(MouseButton::Left), &kb, &mb));
+    }
 }
