@@ -53,6 +53,7 @@ pub fn move_projectiles(
     has_health: Query<(), With<crate::weapons::damage::Health>>,
     time: Res<Time>,
     mut damage_writer: MessageWriter<DamageEvent>,
+    mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
 ) {
     let dt = time.delta_secs();
 
@@ -94,6 +95,8 @@ pub fn move_projectiles(
                 });
             }
             commands.entity(entity).despawn();
+            let hit_position = transform.translation + *direction * hit.distance;
+            vfx_writer.write(crate::vfx::VfxEvent::HitImpact { position: hit_position });
         } else {
             transform.translation += movement;
         }
