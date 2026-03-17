@@ -9,7 +9,7 @@ pub enum Binding {
     Mouse(MouseButton),
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct KeyBindings {
     pub forward:       Binding,
     pub backward:      Binding,
@@ -40,7 +40,7 @@ impl Default for KeyBindings {
     }
 }
 
-#[derive(Resource, Serialize, Deserialize, Clone)]
+#[derive(Resource, Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GameSettings {
     pub mouse_sensitivity: f32,
     pub master_volume: f32,
