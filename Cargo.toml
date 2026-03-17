@@ -7,6 +7,7 @@ edition = "2024"
 bevy = { version = "0.18", features = ["serialize"] }
 avian3d = "0.5"
 bevy_egui = "0.39"
+bevy_hanabi = "0.18"
 serde = { version = "1", features = ["derive"] }
 ron  = "0.9"
 dirs = "6"
