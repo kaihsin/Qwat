@@ -1,5 +1,5 @@
 use avian3d::prelude::*;
-use bevy::ecs::message::MessageReader;
+use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
 
 use crate::game::Respawning;
@@ -59,6 +59,7 @@ pub fn use_abilities(
     spatial_query: SpatialQuery,
     assets: Option<Res<BioticFieldAssets>>,
     mut commands: Commands,
+    mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
 ) {
     let Ok((player_entity, mut hero, is_respawning)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -104,6 +105,12 @@ pub fn use_abilities(
                 },
                 GlobalTransform::default(),
             ));
+            vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                kind: crate::vfx::AbilityVfxKind::BioticField {
+                    duration_secs: hero.def.biotic_field_duration,
+                },
+                position: land,
+            });
         }
     }
 
@@ -111,6 +118,12 @@ pub fn use_abilities(
     if input.ability_q && hero.ultimate_charge >= 100.0 && hero.abilities.ult.is_ready() {
         hero.abilities.ult.activate();
         hero.ultimate_charge = 0.0;
+        if let Ok(cam_tf) = camera_query.single() {
+            vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                kind: crate::vfx::AbilityVfxKind::TacticalVisor,
+                position: cam_tf.translation(),
+            });
+        }
     }
 }
 
