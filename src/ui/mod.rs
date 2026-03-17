@@ -1,9 +1,11 @@
 use avian3d::prelude::*;
 use bevy::ecs::message::{MessageReader, MessageWriter};
+use bevy::input::mouse::MouseButton;
 use bevy::prelude::*;
 use bevy::camera::visibility::RenderLayers;
 use bevy_egui::{egui, EguiContext, EguiContexts, EguiPrimaryContextPass, PrimaryEguiContext};
 use crate::AppState;
+use crate::settings::{Binding, KeyBindings};
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
 use crate::heroes::HeroInstance;
@@ -11,6 +13,54 @@ use crate::player::camera::PlayerCamera;
 use crate::player::controller::Player;
 use crate::weapons::damage::{DamageEvent, Friendly, Health};
 use crate::weapons::hitscan::Weapon;
+
+const BANNED_KEYS: &[KeyCode] = &[
+    KeyCode::Escape,
+    KeyCode::Enter,
+    KeyCode::NumpadEnter,
+    KeyCode::SuperLeft,
+    KeyCode::SuperRight,
+];
+
+fn binding_label(b: &Binding) -> String {
+    match b {
+        Binding::Key(k) => format!("{k:?}"),
+        Binding::Mouse(MouseButton::Left)   => "Mouse Left".to_string(),
+        Binding::Mouse(MouseButton::Right)  => "Mouse Right".to_string(),
+        Binding::Mouse(MouseButton::Middle) => "Mouse Middle".to_string(),
+        Binding::Mouse(m) => format!("{m:?}"),
+    }
+}
+
+fn get_binding(bindings: &KeyBindings, slot: ActionSlot) -> &Binding {
+    match slot {
+        ActionSlot::Forward      => &bindings.forward,
+        ActionSlot::Backward     => &bindings.backward,
+        ActionSlot::Left         => &bindings.left,
+        ActionSlot::Right        => &bindings.right,
+        ActionSlot::Jump         => &bindings.jump,
+        ActionSlot::Fire         => &bindings.fire,
+        ActionSlot::Reload       => &bindings.reload,
+        ActionSlot::AbilityE     => &bindings.ability_e,
+        ActionSlot::AbilityShift => &bindings.ability_shift,
+        ActionSlot::Ultimate     => &bindings.ultimate,
+    }
+}
+
+fn set_binding(bindings: &mut KeyBindings, slot: ActionSlot, binding: Binding) {
+    match slot {
+        ActionSlot::Forward      => bindings.forward      = binding,
+        ActionSlot::Backward     => bindings.backward     = binding,
+        ActionSlot::Left         => bindings.left         = binding,
+        ActionSlot::Right        => bindings.right        = binding,
+        ActionSlot::Jump         => bindings.jump         = binding,
+        ActionSlot::Fire         => bindings.fire         = binding,
+        ActionSlot::Reload       => bindings.reload       = binding,
+        ActionSlot::AbilityE     => bindings.ability_e    = binding,
+        ActionSlot::AbilityShift => bindings.ability_shift = binding,
+        ActionSlot::Ultimate     => bindings.ultimate     = binding,
+    }
+}
 
 pub struct UiPlugin;
 
@@ -38,12 +88,22 @@ pub struct ShowSettings(pub bool);
 #[derive(Resource, Default)]
 pub struct SettingsDraft(pub Option<crate::settings::GameSettings>);
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ActionSlot {
+    Forward, Backward, Left, Right, Jump,
+    Fire, Reload, AbilityE, AbilityShift, Ultimate,
+}
+
+#[derive(Resource, Default)]
+pub struct PendingRebind(pub Option<ActionSlot>);
+
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HitMarker>()
             .init_resource::<HitIndicators>()
             .init_resource::<ShowSettings>()
             .init_resource::<SettingsDraft>()
+            .init_resource::<PendingRebind>()
             .add_systems(Startup, spawn_ui_camera)
             .add_systems(OnEnter(AppState::MainMenu), ui_camera_enter_menu)
             .add_systems(OnEnter(AppState::InGame), ui_camera_enter_ingame)
@@ -52,7 +112,7 @@ impl Plugin for UiPlugin {
             .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)))
             .add_systems(EguiPrimaryContextPass, draw_pause_menu.run_if(in_state(AppState::Paused)))
             .add_systems(EguiPrimaryContextPass, draw_settings_panel)
-            .add_systems(Update, handle_escape);
+            .add_systems(Update, (listen_for_rebind, handle_escape).chain());
     }
 }
 
@@ -886,6 +946,7 @@ fn draw_settings_panel(
     mut draft: ResMut<SettingsDraft>,
     mut settings: ResMut<crate::settings::GameSettings>,
     mut window_query: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    mut pending_rebind: ResMut<PendingRebind>,
 ) -> Result {
     if !show_settings.0 { return Ok(()); }
     let Some(mut d) = draft.0.take() else { return Ok(()); };
@@ -899,6 +960,36 @@ fn draw_settings_panel(
             ui.add(egui::Slider::new(&mut d.master_volume, 0.0..=1.0)
                 .text("Master Volume"));
             ui.checkbox(&mut d.fullscreen, "Fullscreen");
+
+            ui.separator();
+            ui.label("Key Bindings");
+            ui.separator();
+
+            let rows: &[(ActionSlot, &str)] = &[
+                (ActionSlot::Forward,      "Forward"),
+                (ActionSlot::Backward,     "Backward"),
+                (ActionSlot::Left,         "Left"),
+                (ActionSlot::Right,        "Right"),
+                (ActionSlot::Jump,         "Jump"),
+                (ActionSlot::Fire,         "Fire"),
+                (ActionSlot::Reload,       "Reload"),
+                (ActionSlot::AbilityE,     "Ability (E)"),
+                (ActionSlot::AbilityShift, "Ability (Shift)"),
+                (ActionSlot::Ultimate,     "Ultimate"),
+            ];
+
+            for &(slot, label) in rows {
+                ui.horizontal(|ui| {
+                    ui.label(label);
+                    ui.label(binding_label(get_binding(&d.bindings, slot)));
+                    let is_pending = pending_rebind.0 == Some(slot);
+                    let btn_text = if is_pending { "Press key..." } else { "Rebind" };
+                    if ui.button(btn_text).clicked() && !is_pending {
+                        pending_rebind.0 = Some(slot);
+                    }
+                });
+            }
+
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button("Apply").clicked() {
@@ -926,19 +1017,57 @@ fn draw_settings_panel(
     Ok(())
 }
 
+fn listen_for_rebind(
+    kb: Res<ButtonInput<KeyCode>>,
+    mb: Res<ButtonInput<MouseButton>>,
+    mut pending_rebind: ResMut<PendingRebind>,
+    mut draft: ResMut<SettingsDraft>,
+) {
+    let Some(slot) = pending_rebind.0 else { return };
+
+    // Find first just-pressed key that is not banned
+    let key_binding = kb.get_just_pressed()
+        .find(|k| !BANNED_KEYS.contains(k))
+        .map(|k| Binding::Key(*k));
+
+    // Fall back to mouse button
+    let new_binding = key_binding
+        .or_else(|| mb.get_just_pressed().next().map(|b| Binding::Mouse(*b)));
+
+    if let Some(binding) = new_binding {
+        if let Some(d) = &mut draft.0 {
+            set_binding(&mut d.bindings, slot, binding);
+        }
+        pending_rebind.0 = None;
+    }
+    // If only banned keys (or nothing) were pressed, stay in PendingRebind mode.
+}
+
 fn handle_escape(
     keyboard: Res<ButtonInput<KeyCode>>,
     state: Res<State<AppState>>,
     mut next_state: ResMut<NextState<AppState>>,
     mut show_settings: ResMut<ShowSettings>,
     mut draft: ResMut<SettingsDraft>,
+    mut pending_rebind: ResMut<PendingRebind>,
 ) {
     if !keyboard.just_pressed(KeyCode::Escape) { return; }
+
+    // Priority 1: cancel active rebind
+    if pending_rebind.0.is_some() {
+        pending_rebind.0 = None;
+        return;
+    }
+
+    // Priority 2: close settings panel
     if show_settings.0 {
         show_settings.0 = false;
         draft.0 = None;
+        pending_rebind.0 = None; // safety clear
         return;
     }
+
+    // Priority 3: pause the game
     if *state.get() == AppState::InGame {
         next_state.set(AppState::Paused);
     }
