@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use bevy_hanabi::prelude::*;
+use bevy_hanabi::Gradient as HanabiGradient;
 
 /// Pre-built effect handles. Initialized at Startup; read by spawn_vfx.
 #[derive(Resource)]
@@ -11,20 +12,217 @@ pub struct VfxAssets {
     pub tactical_visor_pulse: Handle<EffectAsset>,
 }
 
+/// Bright yellow-orange burst (~20 particles, once, tight cone).
+fn muzzle_flash_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    // Lifetime: 0.05s
+    let lifetime = writer.lit(0.05_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    // Spawn on the surface of a small sphere (tight cone approximation)
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.02_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    // Outward velocity: fast burst
+    let speed = writer.lit(8.0_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let module = writer.finish();
+
+    // Yellow-orange gradient: bright yellow -> orange -> transparent
+    let gradient = HanabiGradient::linear(
+        Vec4::new(1.0, 0.9, 0.1, 1.0), // bright yellow
+        Vec4::new(1.0, 0.4, 0.0, 0.0), // orange, fade out
+    );
+
+    let effect = EffectAsset::new(32, SpawnerSettings::once(20.0.into()), module)
+        .with_name("muzzle_flash")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Red-orange sparks (~30 particles, once, hemisphere scatter).
+fn hit_impact_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    // Lifetime: 0.3s
+    let lifetime = writer.lit(0.3_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    // Spawn on sphere surface to scatter in all directions
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.05_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    // Outward velocity
+    let speed = writer.lit(5.0_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    // Gravity-like downward acceleration
+    let accel = writer.lit(Vec3::new(0.0, -4.0, 0.0)).expr();
+    let update_accel = AccelModifier::new(accel);
+
+    let module = writer.finish();
+
+    // Red-orange gradient: bright red-orange -> fade out
+    let gradient = HanabiGradient::linear(
+        Vec4::new(1.0, 0.3, 0.0, 1.0), // red-orange
+        Vec4::new(0.8, 0.1, 0.0, 0.0), // dark red, transparent
+    );
+
+    let effect = EffectAsset::new(64, SpawnerSettings::once(30.0.into()), module)
+        .with_name("hit_impact")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .update(update_accel)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// White/blue trail (~15 particles/frame, looping at 60/s, short lifetime).
+fn projectile_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    // Short lifetime: 0.1s
+    let lifetime = writer.lit(0.1_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    // Spawn tightly around origin (trail follows projectile)
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.01_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Volume,
+    };
+
+    // Low outward velocity — trail drifts slightly
+    let speed = writer.lit(0.5_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let module = writer.finish();
+
+    // White to light-blue gradient, fading out
+    let gradient = HanabiGradient::linear(
+        Vec4::new(1.0, 1.0, 1.0, 1.0),     // white
+        Vec4::new(0.4, 0.6, 1.0, 0.0),     // light blue, transparent
+    );
+
+    let effect = EffectAsset::new(64, SpawnerSettings::rate(60.0.into()), module)
+        .with_name("projectile_trail")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Green glow ring (~40 particles, looping, ring shape).
+fn biotic_field_glow_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    // Moderate lifetime: 1.5s
+    let lifetime = writer.lit(1.5_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    // Spawn on a circle (ring) in the XZ plane
+    let center = writer.lit(Vec3::ZERO).expr();
+    let axis = writer.lit(Vec3::Y).expr();
+    let radius = writer.lit(1.0_f32).expr();
+    let init_pos = SetPositionCircleModifier {
+        center,
+        axis,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    // Gentle upward drift velocity
+    let velocity = writer.lit(Vec3::new(0.0, 0.3, 0.0)).expr();
+    let init_vel = SetAttributeModifier::new(Attribute::VELOCITY, velocity);
+
+    let module = writer.finish();
+
+    // Green gradient: bright green -> fade out
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.1, 1.0, 0.2, 1.0), // bright green
+        Vec4::new(0.0, 0.5, 0.1, 0.0), // dim green, transparent
+    );
+
+    let effect = EffectAsset::new(128, SpawnerSettings::rate(40.0.into()), module)
+        .with_name("biotic_field_glow")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Cyan radial burst (~50 particles, once, 0.5s).
+fn tactical_visor_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    // Lifetime: 0.5s
+    let lifetime = writer.lit(0.5_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    // Spawn on sphere surface for full radial burst
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.1_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    // Strong outward velocity for pulse effect
+    let speed = writer.lit(6.0_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let module = writer.finish();
+
+    // Cyan gradient: bright cyan -> fade out
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.0, 1.0, 1.0, 1.0), // bright cyan
+        Vec4::new(0.0, 0.5, 0.8, 0.0), // dim blue-cyan, transparent
+    );
+
+    let effect = EffectAsset::new(64, SpawnerSettings::once(50.0.into()), module)
+        .with_name("tactical_visor_pulse")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
 pub fn setup_vfx_assets(
     mut commands: Commands,
     mut effects: ResMut<Assets<EffectAsset>>,
 ) {
-    // Placeholder — replaced in Task 5
-    let writer = ExprWriter::new();
-    let module = writer.finish();
-    let placeholder = effects.add(EffectAsset::new(1, SpawnerSettings::once(0.0.into()), module));
-
     commands.insert_resource(VfxAssets {
-        muzzle_flash: placeholder.clone(),
-        hit_impact: placeholder.clone(),
-        projectile_trail: placeholder.clone(),
-        biotic_field_glow: placeholder.clone(),
-        tactical_visor_pulse: placeholder,
+        muzzle_flash:         muzzle_flash_effect(&mut effects),
+        hit_impact:           hit_impact_effect(&mut effects),
+        projectile_trail:     projectile_trail_effect(&mut effects),
+        biotic_field_glow:    biotic_field_glow_effect(&mut effects),
+        tactical_visor_pulse: tactical_visor_pulse_effect(&mut effects),
     });
 }
