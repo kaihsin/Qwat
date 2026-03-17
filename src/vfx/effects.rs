@@ -2,6 +2,11 @@ use bevy::prelude::*;
 use bevy_hanabi::prelude::*;
 use bevy_hanabi::Gradient as HanabiGradient;
 
+/// VFX effect asset definitions for all five built-in effects.
+///
+/// Each helper function builds one [`EffectAsset`] using bevy_hanabi 0.18
+/// modifiers and returns a handle into the asset store.
+
 /// Pre-built effect handles. Initialized at Startup; read by spawn_vfx.
 #[derive(Resource)]
 pub struct VfxAssets {
