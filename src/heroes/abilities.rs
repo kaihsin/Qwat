@@ -97,6 +97,74 @@ pub fn setup_biotic_field_assets(
 }
 
 
+/// Added to the player entity while Phantom's Q (Thermal Sight) is active.
+#[derive(Component)]
+pub struct ThermalSight {
+    pub remaining: f32,
+}
+
+/// Added to each bot while Thermal Sight is active. Saves its original material.
+#[derive(Component)]
+pub struct ThermalHighlight {
+    pub original: Handle<StandardMaterial>,
+}
+
+#[derive(Resource)]
+pub struct ThermalSightAssets {
+    pub highlight_material: Handle<StandardMaterial>,
+}
+
+pub fn setup_thermal_assets(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(ThermalSightAssets {
+        highlight_material: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.0, 1.0, 1.0), // bright cyan
+            emissive: bevy::color::LinearRgba::new(0.0, 2.0, 2.0, 1.0),
+            ..default()
+        }),
+    });
+}
+
+pub fn tick_thermal_sight(
+    mut commands: Commands,
+    mut player_query: Query<(Entity, &mut ThermalSight), With<crate::player::controller::Player>>,
+    mut bot_query: Query<(Entity, &mut MeshMaterial3d<StandardMaterial>), With<crate::ai::bot::BotController>>,
+    highlight_query: Query<&ThermalHighlight>,
+    assets: Option<Res<ThermalSightAssets>>,
+    time: Res<Time>,
+) {
+    let Ok((player_entity, mut sight)) = player_query.single_mut() else { return };
+    let Some(assets) = assets else { return };
+
+    sight.remaining = (sight.remaining - time.delta_secs()).max(0.0);
+
+    if !highlight_query.is_empty() && sight.remaining > 0.0 {
+        // Already highlighted, just ticking
+        return;
+    }
+
+    if highlight_query.is_empty() && sight.remaining > 0.0 {
+        // First frame — apply highlight to all bots
+        for (bot_entity, mut mat_handle) in &mut bot_query {
+            let original = mat_handle.0.clone();
+            commands.entity(bot_entity).insert(ThermalHighlight { original });
+            mat_handle.0 = assets.highlight_material.clone();
+        }
+        return;
+    }
+
+    // Expired — restore all bots
+    for (bot_entity, mut mat_handle) in &mut bot_query {
+        if let Ok(highlight) = highlight_query.get(bot_entity) {
+            mat_handle.0 = highlight.original.clone();
+            commands.entity(bot_entity).remove::<ThermalHighlight>();
+        }
+    }
+    commands.entity(player_entity).remove::<ThermalSight>();
+}
+
 /// Placed by Breacher's E ability. Detonates on enemy proximity.
 #[derive(Component)]
 pub struct ProximityMine {
@@ -153,7 +221,7 @@ pub fn tick_abilities(mut query: Query<&mut HeroInstance>, time: Res<Time>) {
 /// Read ability inputs and activate slots when ready.
 pub fn use_abilities(
     input: Res<InputState>,
-    mut query: Query<(Entity, &mut HeroInstance, Has<Respawning>), With<Player>>,
+    mut query: Query<(Entity, &mut HeroInstance, Has<Respawning>, Has<ThermalSight>), With<Player>>,
     camera_query: Query<&GlobalTransform, With<PlayerCamera>>,
     spatial_query: SpatialQuery,
     assets: Option<Res<BioticFieldAssets>>,
@@ -163,7 +231,7 @@ pub fn use_abilities(
     mut mine_count_query: Query<&mut ActiveMineCount, With<Player>>,
     decoy_assets: Option<Res<DecoyAssets>>,
 ) {
-    let Ok((player_entity, mut hero, is_respawning)) = query.single_mut() else { return };
+    let Ok((player_entity, mut hero, is_respawning, thermal_active)) = query.single_mut() else { return };
     if is_respawning { return; }
 
     // Copy the 'static def pointer to avoid borrow conflicts with hero.abilities
@@ -317,8 +385,12 @@ pub fn use_abilities(
                 }
             }
 
-            // Q — Thermal Sight (Task 9)
-            let _ = thermal_duration; // suppress unused warning until Task 9
+            // Q — Thermal Sight (charge-gated like Soldier's ult)
+            if input.ability_q && hero.ultimate_charge >= 100.0 && hero.abilities.ult.is_ready() && !thermal_active {
+                hero.abilities.ult.activate();
+                hero.ultimate_charge = 0.0;
+                commands.entity(player_entity).insert(ThermalSight { remaining: thermal_duration });
+            }
         }
     }
 }
