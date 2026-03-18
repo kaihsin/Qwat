@@ -137,7 +137,10 @@ pub fn spawn_player(
                         Mesh3d(ca.mesh.clone()),
                         MeshMaterial3d(ca.material.clone()),
                         Transform::from_xyz(0.0, 0.05, -2.0),
+                        GlobalTransform::default(),
                         Visibility::Hidden,
+                        InheritedVisibility::default(),
+                        ViewVisibility::default(),
                     ));
                 }
             }

@@ -543,6 +543,7 @@ pub fn tick_proximity_mines(
                     source: mine.owner,
                 });
                 commands.entity(mine_entity).despawn_related::<Children>();
+                commands.entity(mine_entity).despawn();
                 vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
                     kind: crate::vfx::AbilityVfxKind::MineDetonate,
                     position: mine_tf.translation,
@@ -572,6 +573,7 @@ pub fn tick_biotic_fields(
         field.timer.tick(time.delta());
         if field.timer.just_finished() {
             commands.entity(entity).despawn_related::<Children>();
+            commands.entity(entity).despawn();
             continue;
         }
         for (player_pos, mut health) in &mut player_query {
