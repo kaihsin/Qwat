@@ -24,23 +24,33 @@ pub struct Decoy {
     pub speed: f32,
 }
 
+/// Hologram scanline + flicker shader material for decoys.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone, Default)]
+pub struct HologramMaterial {}
+
+impl Material for HologramMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/hologram.wgsl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+}
+
 #[derive(Resource)]
 pub struct DecoyAssets {
     pub mesh: Handle<Mesh>,
-    pub material: Handle<StandardMaterial>,
+    pub material: Handle<HologramMaterial>,
 }
 
 pub fn setup_decoy_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<HologramMaterial>>,
 ) {
     commands.insert_resource(DecoyAssets {
         mesh: meshes.add(Capsule3d::new(0.4, 1.0)),
-        material: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.6, 0.6, 1.0), // bluish — distinct from bots
-            ..default()
-        }),
+        material: materials.add(HologramMaterial::default()),
     });
 }
 
@@ -53,6 +63,7 @@ pub fn tick_decoys(
         decoy.timer.tick(time.delta());
         tf.translation += decoy.direction * decoy.speed * time.delta_secs();
         if decoy.timer.just_finished() {
+            commands.entity(entity).despawn_related::<Children>();
             commands.entity(entity).despawn();
         }
     }
@@ -491,6 +502,7 @@ pub fn use_abilities(
                     let dir = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or_zero();
                     let pos = cam_tf.translation();
                     hero.abilities.e.activate();
+                    let vfx_assets_ref = vfx_assets.as_ref();
                     commands.spawn((
                         GameWorld,
                         Decoy {
@@ -507,7 +519,15 @@ pub fn use_abilities(
                         Visibility::Visible,
                         InheritedVisibility::default(),
                         ViewVisibility::default(),
-                    ));
+                    )).with_children(|parent| {
+                        // Ghost trail particles
+                        if let Some(va) = vfx_assets_ref {
+                            parent.spawn((
+                                ParticleEffect::new(va.decoy_trail.clone()),
+                                Transform::default(),
+                            ));
+                        }
+                    });
                 }
             }
 
