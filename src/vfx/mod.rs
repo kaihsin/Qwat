@@ -86,7 +86,7 @@ fn spawn_vfx(
                     commands.spawn((
                         ParticleEffect::new(assets.tactical_visor_pulse.clone()),
                         Transform::from_translation(*position),
-                        crate::game::DespawnAfter(Timer::from_seconds(0.6, TimerMode::Once)),
+                        crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
                     ));
                 }
                 AbilityVfxKind::MineDetonate => {
@@ -107,7 +107,12 @@ fn spawn_vfx(
                     ));
                 }
                 AbilityVfxKind::ThermalSightActivate => {
-                    // filled in Task 7
+                    commands.spawn((
+                        ParticleEffect::new(assets.thermal_pulse.clone()),
+                        Transform::from_translation(*position),
+                        crate::game::DespawnAfter(Timer::from_seconds(1.5, TimerMode::Once)),
+                        crate::game::GameWorld,
+                    ));
                 }
             },
             VfxEvent::Death { .. } => {

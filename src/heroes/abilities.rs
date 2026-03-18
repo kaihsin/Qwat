@@ -197,7 +197,7 @@ pub fn setup_thermal_assets(
     commands.insert_resource(ThermalSightAssets {
         highlight_material: materials.add(StandardMaterial {
             base_color: Color::srgb(0.0, 1.0, 1.0), // bright cyan
-            emissive: bevy::color::LinearRgba::new(0.0, 2.0, 2.0, 1.0),
+            emissive: bevy::color::LinearRgba::new(0.0, 5.0, 5.0, 1.0),
             ..default()
         }),
     });
@@ -536,6 +536,13 @@ pub fn use_abilities(
                 hero.abilities.ult.activate();
                 hero.ultimate_charge = 0.0;
                 commands.entity(player_entity).insert(ThermalSight { remaining: thermal_duration });
+                if let Ok(cam_tf) = camera_query.single() {
+                    let player_translation = cam_tf.translation();
+                    vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                        kind: crate::vfx::AbilityVfxKind::ThermalSightActivate,
+                        position: player_translation,
+                    });
+                }
             }
         }
     }

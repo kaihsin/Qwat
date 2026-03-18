@@ -191,36 +191,36 @@ fn biotic_field_glow_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectA
     effects.add(effect)
 }
 
-/// Cyan radial burst (~50 particles, once, 0.5s).
+/// Amber/gold radial burst (~80 particles, once, 0.9s) — enhanced Tactical Visor activation.
 fn tactical_visor_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
     let writer = ExprWriter::new();
 
-    // Lifetime: 0.5s
-    let lifetime = writer.lit(0.5_f32).expr();
+    // Lifetime: 0.9s — long enough to be dramatic
+    let lifetime = writer.lit(0.9_f32).expr();
     let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
 
     // Spawn on a large sphere around the player so particles are visible in first-person
     let center = writer.lit(Vec3::ZERO).expr();
-    let radius = writer.lit(1.5_f32).expr();
+    let radius = writer.lit(2.0_f32).expr();
     let init_pos = SetPositionSphereModifier {
         center,
         radius,
         dimension: ShapeDimension::Surface,
     };
 
-    // Slow outward drift so the burst lingers in view
-    let speed = writer.lit(2.0_f32).expr();
+    // Fast outward burst — dramatic activation feel
+    let speed = writer.lit(5.0_f32).expr();
     let init_vel = SetVelocitySphereModifier { center, speed };
 
     let module = writer.finish();
 
-    // Cyan gradient: bright cyan -> fade out
+    // Amber/gold gradient: keep recognizable Tactical Visor palette
     let gradient = HanabiGradient::linear(
-        Vec4::new(0.0, 1.0, 1.0, 1.0), // bright cyan
-        Vec4::new(0.0, 0.5, 0.8, 0.0), // dim blue-cyan, transparent
+        Vec4::new(1.0, 0.8, 0.1, 1.0), // bright amber-gold
+        Vec4::new(1.0, 0.4, 0.0, 0.0), // orange, fade out
     );
 
-    let effect = EffectAsset::new(64, SpawnerSettings::once(50.0.into()), module)
+    let effect = EffectAsset::new(128, SpawnerSettings::once(80.0.into()), module)
         .with_name("tactical_visor_pulse")
         .init(init_pos)
         .init(init_vel)
