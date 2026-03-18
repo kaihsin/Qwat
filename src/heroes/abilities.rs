@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 
-use crate::game::Respawning;
+use crate::game::{GameWorld, Respawning, Team, TeamSide};
 use crate::heroes::definition::HeroAbilityKit;
 use crate::heroes::instance::HeroInstance;
 use crate::player::camera::PlayerCamera;
@@ -53,6 +53,40 @@ pub fn setup_biotic_field_assets(
 }
 
 
+/// Placed by Breacher's E ability. Detonates on enemy proximity.
+#[derive(Component)]
+pub struct ProximityMine {
+    pub damage: f32,
+    pub radius: f32,
+    pub owner: Entity,
+    pub owner_team: TeamSide,
+}
+
+/// Tracks how many mines Breacher currently has active (on the player entity).
+#[derive(Component, Default)]
+pub struct ActiveMineCount(pub u32);
+
+/// Pre-built mesh + material for proximity mines.
+#[derive(Resource)]
+pub struct MineAssets {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<StandardMaterial>,
+}
+
+pub fn setup_mine_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(MineAssets {
+        mesh: meshes.add(Sphere::new(0.15)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.5, 0.0),
+            ..default()
+        }),
+    });
+}
+
 /// Tick cooldown and active timers on all hero instances.
 pub fn tick_abilities(mut query: Query<&mut HeroInstance>, time: Res<Time>) {
     let dt = time.delta_secs();
@@ -71,6 +105,8 @@ pub fn use_abilities(
     assets: Option<Res<BioticFieldAssets>>,
     mut commands: Commands,
     mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
+    mine_assets: Option<Res<MineAssets>>,
+    mut mine_count_query: Query<&mut ActiveMineCount, With<Player>>,
 ) {
     let Ok((player_entity, mut hero, is_respawning)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -138,12 +174,87 @@ pub fn use_abilities(
             }
         }
 
-        HeroAbilityKit::Breacher { .. } => {
-            // E and Q implemented in later tasks
+        HeroAbilityKit::Breacher {
+            mine_damage, mine_radius, mine_max,
+            charge_damage, charge_duration, ..
+        } => {
+            let mine_damage    = *mine_damage;
+            let mine_radius    = *mine_radius;
+            let mine_max       = *mine_max;
+            let charge_damage  = *charge_damage;
+            let charge_duration = *charge_duration;
+
+            // E — Proximity Mine
+            if input.ability_e && hero.abilities.e.is_ready() {
+                let count_ok = mine_count_query.single().map(|c| c.0 < mine_max).unwrap_or(false);
+                if count_ok {
+                    if let (Ok(cam_tf), Some(mine_assets)) = (camera_query.single(), mine_assets.as_ref()) {
+                        let pos = cam_tf.translation() + Vec3::new(0.0, -1.2, 0.0);
+                        hero.abilities.e.activate();
+                        if let Ok(mut count) = mine_count_query.single_mut() {
+                            count.0 += 1;
+                        }
+                        commands.spawn((
+                            GameWorld,
+                            ProximityMine {
+                                damage: mine_damage,
+                                radius: mine_radius,
+                                owner: player_entity,
+                                owner_team: TeamSide::Blue,
+                            },
+                            Transform::from_translation(pos),
+                            GlobalTransform::default(),
+                            Mesh3d(mine_assets.mesh.clone()),
+                            MeshMaterial3d(mine_assets.material.clone()),
+                            Visibility::Visible,
+                            InheritedVisibility::default(),
+                            ViewVisibility::default(),
+                        ));
+                    }
+                }
+            }
+
+            // Q — Kinetic Charge (Task 7)
+            let _ = (charge_damage, charge_duration); // suppress unused warnings until Task 7
         }
 
         HeroAbilityKit::Phantom { .. } => {
             // E and Q implemented in later tasks
+        }
+    }
+}
+
+pub fn tick_proximity_mines(
+    mut commands: Commands,
+    mine_query: Query<(Entity, &ProximityMine, &Transform)>,
+    target_query: Query<(Entity, &Transform, &Team), With<Health>>,
+    mut mine_count_query: Query<&mut ActiveMineCount>,
+    player_query: Query<Entity, With<crate::player::controller::Player>>,
+    mut damage_writer: MessageWriter<DamageEvent>,
+) {
+    let player_entity = player_query.single().ok();
+
+    for (mine_entity, mine, mine_tf) in &mine_query {
+        for (target_entity, target_tf, target_team) in &target_query {
+            if target_team.0 == mine.owner_team { continue; } // no friendly fire
+            let dist = mine_tf.translation.distance(target_tf.translation);
+            if dist <= mine.radius {
+                damage_writer.write(DamageEvent {
+                    target: target_entity,
+                    amount: mine.damage,
+                    source: mine.owner,
+                });
+                commands.entity(mine_entity).despawn();
+                // Decrement mine counter on the owner player
+                if let Some(pe) = player_entity {
+                    if pe == mine.owner {
+                        if let Ok(mut count) = mine_count_query.get_mut(pe) {
+                            count.0 = count.0.saturating_sub(1);
+                        }
+                    }
+                }
+                break; // mine detonated — stop checking targets
+            }
         }
     }
 }

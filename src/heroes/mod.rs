@@ -7,8 +7,8 @@ use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 
 use abilities::{
-    charge_ultimate, setup_biotic_field_assets, tick_abilities,
-    tick_biotic_fields, use_abilities, BioticFieldMaterial,
+    charge_ultimate, setup_biotic_field_assets, setup_mine_assets, tick_abilities,
+    tick_biotic_fields, tick_proximity_mines, use_abilities, BioticFieldMaterial,
 };
 
 pub use instance::HeroInstance;
@@ -18,10 +18,10 @@ pub struct HeroesPlugin;
 impl Plugin for HeroesPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<BioticFieldMaterial>::default())
-            .add_systems(Startup, setup_biotic_field_assets)
+            .add_systems(Startup, (setup_biotic_field_assets, setup_mine_assets))
             .add_systems(
                 Update,
-                (tick_abilities, use_abilities, tick_biotic_fields, charge_ultimate),
+                (tick_abilities, use_abilities, tick_biotic_fields, tick_proximity_mines, charge_ultimate),
             );
     }
 }

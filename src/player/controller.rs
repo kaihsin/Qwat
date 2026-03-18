@@ -1,6 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
+use crate::heroes::abilities::ActiveMineCount;
 use crate::heroes::definition::HeroDefinition;
 use crate::heroes::instance::HeroInstance;
 use crate::player::{camera::PlayerCamera, input::InputState};
@@ -110,6 +111,7 @@ pub fn spawn_player(
                 },
                 HeroInstance::new(def),
                 Health::new(def.max_hp),
+                ActiveMineCount::default(),
                 SprintAbility::default(),
                 ShapeCaster::new(
                     Collider::sphere(0.35),
