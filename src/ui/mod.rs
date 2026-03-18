@@ -938,7 +938,7 @@ fn draw_hero_select(
             ui.add_space(24.0);
 
             ui.horizontal(|ui| {
-                let heroes: &[(&crate::heroes::definition::HeroDefinition, &str)] = &[
+                let heroes: &[(&'static crate::heroes::definition::HeroDefinition, &str)] = &[
                     (&SOLDIER, "Assault rifle\nHeal field (E)\nTactical Visor (Q)"),
                     (&BREACHER, "Pump shotgun\nProximity Mine (E)\nKinetic Charge (Q)"),
                     (&PHANTOM, "Bolt-action rifle\nDecoy (E)\nThermal Sight (Q)"),
