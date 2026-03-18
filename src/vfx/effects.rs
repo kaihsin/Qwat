@@ -15,6 +15,12 @@ pub struct VfxAssets {
     pub projectile_trail: Handle<EffectAsset>,
     pub biotic_field_glow: Handle<EffectAsset>,
     pub tactical_visor_pulse: Handle<EffectAsset>,
+    pub biotic_field_mist: Handle<EffectAsset>,
+    pub mine_idle_sparks: Handle<EffectAsset>,
+    pub mine_explosion: Handle<EffectAsset>,
+    pub charge_trail: Handle<EffectAsset>,
+    pub decoy_trail: Handle<EffectAsset>,
+    pub thermal_pulse: Handle<EffectAsset>,
 }
 
 /// Bright yellow-orange burst (~20 particles, once, tight cone).
@@ -224,6 +230,220 @@ fn tactical_visor_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<Effe
     effects.add(effect)
 }
 
+/// Gold-green mist particles rising from biotic field center (~30/s, looping).
+fn biotic_field_mist_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+    let lifetime = writer.lit(1.2_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.8_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Volume,
+    };
+
+    // Gentle upward drift
+    let velocity = writer.lit(Vec3::new(0.0, 0.5, 0.0)).expr();
+    let init_vel = SetAttributeModifier::new(Attribute::VELOCITY, velocity);
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.6, 1.0, 0.2, 0.6), // gold-green, semi-opaque
+        Vec4::new(0.3, 0.8, 0.1, 0.0), // fade out
+    );
+
+    let effect = EffectAsset::new(128, SpawnerSettings::rate(30.0.into()), module)
+        .with_name("biotic_field_mist")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Red sparks drifting from an armed proximity mine (~8/s, looping).
+fn mine_idle_sparks_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+    let lifetime = writer.lit(0.6_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.1_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    let speed = writer.lit(0.8_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    // Downward gravity
+    let accel = writer.lit(Vec3::new(0.0, -3.0, 0.0)).expr();
+    let update_accel = AccelModifier::new(accel);
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(1.0, 0.2, 0.0, 1.0), // bright red-orange
+        Vec4::new(0.6, 0.0, 0.0, 0.0), // dark red, fade out
+    );
+
+    let effect = EffectAsset::new(32, SpawnerSettings::rate(8.0.into()), module)
+        .with_name("mine_idle_sparks")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .update(update_accel)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Orange explosion burst when a proximity mine detonates (once, 80 particles).
+fn mine_explosion_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+    let lifetime = writer.lit(0.6_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.2_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Volume,
+    };
+
+    let speed = writer.lit(6.0_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let accel = writer.lit(Vec3::new(0.0, -5.0, 0.0)).expr();
+    let update_accel = AccelModifier::new(accel);
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(1.0, 0.7, 0.1, 1.0), // bright orange-yellow
+        Vec4::new(0.8, 0.1, 0.0, 0.0), // dark red, transparent
+    );
+
+    let effect = EffectAsset::new(256, SpawnerSettings::once(80.0.into()), module)
+        .with_name("mine_explosion")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .update(update_accel)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Blue-white speed streak behind the player during Kinetic Charge (once, 40 particles).
+fn charge_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+    let lifetime = writer.lit(0.35_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.3_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Volume,
+    };
+
+    let speed = writer.lit(1.0_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.8, 0.9, 1.0, 0.9), // near-white with blue tint
+        Vec4::new(0.2, 0.5, 1.0, 0.0), // blue, transparent
+    );
+
+    let effect = EffectAsset::new(128, SpawnerSettings::once(40.0.into()), module)
+        .with_name("charge_trail")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Blue ghost trail following Phantom's decoy (~15/s, looping).
+fn decoy_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+    let lifetime = writer.lit(0.5_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.15_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Volume,
+    };
+
+    let velocity = writer.lit(Vec3::new(0.0, 0.4, 0.0)).expr();
+    let init_vel = SetAttributeModifier::new(Attribute::VELOCITY, velocity);
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.4, 0.7, 1.0, 0.7), // blue-cyan, semi-transparent
+        Vec4::new(0.2, 0.4, 0.8, 0.0), // darker blue, fade out
+    );
+
+    let effect = EffectAsset::new(64, SpawnerSettings::rate(15.0.into()), module)
+        .with_name("decoy_trail")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
+/// Cyan radial shockwave when Thermal Sight activates (once, 60 particles).
+fn thermal_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+    let lifetime = writer.lit(0.7_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(2.0_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    let speed = writer.lit(3.5_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.0, 1.0, 1.0, 1.0), // bright cyan
+        Vec4::new(0.0, 0.6, 0.9, 0.0), // dim teal, transparent
+    );
+
+    let effect = EffectAsset::new(128, SpawnerSettings::once(60.0.into()), module)
+        .with_name("thermal_pulse")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
 pub fn setup_vfx_assets(
     mut commands: Commands,
     mut effects: ResMut<Assets<EffectAsset>>,
@@ -234,5 +454,11 @@ pub fn setup_vfx_assets(
         projectile_trail:     projectile_trail_effect(&mut effects),
         biotic_field_glow:    biotic_field_glow_effect(&mut effects),
         tactical_visor_pulse: tactical_visor_pulse_effect(&mut effects),
+        biotic_field_mist:    biotic_field_mist_effect(&mut effects),
+        mine_idle_sparks:     mine_idle_sparks_effect(&mut effects),
+        mine_explosion:       mine_explosion_effect(&mut effects),
+        charge_trail:         charge_trail_effect(&mut effects),
+        decoy_trail:          decoy_trail_effect(&mut effects),
+        thermal_pulse:        thermal_pulse_effect(&mut effects),
     });
 }
