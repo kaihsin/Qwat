@@ -6,6 +6,8 @@ use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 
+use bevy_hanabi::ParticleEffect;
+
 use crate::game::{GameWorld, Respawning, Team, TeamSide};
 use crate::heroes::definition::HeroAbilityKit;
 use crate::heroes::instance::HeroInstance;
@@ -77,6 +79,27 @@ impl Material for BioticFieldMaterial {
     }
 }
 
+/// Glowing ring marking the biotic field heal boundary.
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct BioticFieldRingMaterial {}
+
+impl Material for BioticFieldRingMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/biotic_field_ring.wgsl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+}
+
+/// Pre-built assets for the biotic field ring indicator.
+#[derive(Resource)]
+pub struct BioticFieldRingAssets {
+    /// Annulus mesh with inner_radius=0.9, outer_radius=1.0 (will be scaled to field radius).
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<BioticFieldRingMaterial>,
+}
+
 /// Pre-built mesh + material for the biotic field ground disc.
 #[derive(Resource)]
 pub struct BioticFieldAssets {
@@ -96,6 +119,17 @@ pub fn setup_biotic_field_assets(
     });
 }
 
+pub fn setup_biotic_field_ring_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<BioticFieldRingMaterial>>,
+) {
+    commands.insert_resource(BioticFieldRingAssets {
+        // Thin flat ring: inner 0.9, outer 1.0 — scaled to field radius at spawn time
+        mesh: meshes.add(Annulus::new(0.9, 1.0)),
+        material: materials.add(BioticFieldRingMaterial {}),
+    });
+}
 
 /// Added to the player entity while Phantom's Q (Thermal Sight) is active.
 #[derive(Component)]
@@ -230,6 +264,8 @@ pub fn use_abilities(
     mine_assets: Option<Res<MineAssets>>,
     mut mine_count_query: Query<&mut ActiveMineCount, With<Player>>,
     decoy_assets: Option<Res<DecoyAssets>>,
+    ring_assets: Option<Res<BioticFieldRingAssets>>,
+    vfx_assets: Option<Res<crate::vfx::effects::VfxAssets>>,
 ) {
     let Ok((player_entity, mut hero, is_respawning, thermal_active)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -262,22 +298,46 @@ pub fn use_abilities(
                         Vec3::new(p.x, 0.06, p.z)
                     };
                     hero.abilities.e.activate();
-                    commands.spawn((
-                        GameWorld,
-                        BioticField {
-                            heal_per_sec: hps,
-                            radius,
-                            timer: Timer::from_seconds(dur, TimerMode::Once),
-                        },
-                        Mesh3d(assets.mesh.clone()),
-                        MeshMaterial3d(assets.material.clone()),
-                        Transform {
-                            translation: land,
-                            scale: Vec3::new(radius, 1.0, radius),
-                            ..default()
-                        },
-                        GlobalTransform::default(),
-                    ));
+                    let ring_assets_ref = ring_assets.as_ref();
+                    let vfx_assets_ref = vfx_assets.as_ref();
+                    commands
+                        .spawn((
+                            GameWorld,
+                            BioticField {
+                                heal_per_sec: hps,
+                                radius,
+                                timer: Timer::from_seconds(dur, TimerMode::Once),
+                            },
+                            Mesh3d(assets.mesh.clone()),
+                            MeshMaterial3d(assets.material.clone()),
+                            Transform {
+                                translation: land,
+                                scale: Vec3::new(radius, 1.0, radius),
+                                ..default()
+                            },
+                            GlobalTransform::default(),
+                        ))
+                        .with_children(|parent| {
+                            // Ring at 0.9–1.0× field radius; inherits parent XZ scale automatically
+                            if let Some(ra) = ring_assets_ref {
+                                parent.spawn((
+                                    Mesh3d(ra.mesh.clone()),
+                                    MeshMaterial3d(ra.material.clone()),
+                                    Transform::from_xyz(0.0, 0.01, 0.0),
+                                    GlobalTransform::default(),
+                                    Visibility::Inherited,
+                                    InheritedVisibility::default(),
+                                    ViewVisibility::default(),
+                                ));
+                            }
+                            // Mist particles
+                            if let Some(va) = vfx_assets_ref {
+                                parent.spawn((
+                                    ParticleEffect::new(va.biotic_field_mist.clone()),
+                                    Transform::default(),
+                                ));
+                            }
+                        });
                     vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
                         kind: crate::vfx::AbilityVfxKind::BioticField { duration_secs: dur },
                         position: land,
