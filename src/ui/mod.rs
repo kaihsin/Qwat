@@ -219,7 +219,7 @@ fn draw_hud(
     let screen = ctx.content_rect();
     let hero = hero_query.single().ok();
     let ult_active = hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
-    let sprint_active = hero.map(|h| h.abilities.shift.is_active()).unwrap_or(false);
+    let sprint_active = false; // restored in Task 3 with SprintAbility component
     let field_active = hero.map(|h| h.abilities.e.is_active()).unwrap_or(false);
 
     let overlay = ctx.layer_painter(egui::LayerId::new(
@@ -308,7 +308,7 @@ fn draw_hud(
         overlay.text(
             egui::pos2(center.x, screen.max.y - 110.0),
             egui::Align2::CENTER_CENTER,
-            "⊕  BIOTIC FIELD ACTIVE",
+            "⊕  ABILITY ACTIVE",
             egui::FontId::proportional(14.0),
             egui::Color32::from_rgb(80, 220, 120),
         );
@@ -608,13 +608,12 @@ fn draw_hud(
     if let Some(hero) = hero {
         let slot_size = 52.0_f32;
         let gap_between = 8.0_f32;
-        let total_w = slot_size * 3.0 + gap_between * 2.0;
+        let total_w = slot_size * 2.0 + gap_between;
         let hud_x = screen.center().x - total_w / 2.0;
         let hud_y = screen.max.y - 82.0;
 
-        let slots: [(&str, &crate::heroes::instance::AbilitySlot); 3] = [
+        let slots: [(&str, &crate::heroes::instance::AbilitySlot); 2] = [
             ("E", &hero.abilities.e),
-            ("SHIFT", &hero.abilities.shift),
             ("Q", &hero.abilities.ult),
         ];
 

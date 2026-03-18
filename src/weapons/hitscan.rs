@@ -3,6 +3,7 @@ use bevy::ecs::message::MessageWriter;
 
 use crate::game::Respawning;
 use crate::heroes::HeroInstance;
+use crate::heroes::definition::HeroAbilityKit;
 use crate::player::camera::PlayerCamera;
 use crate::player::controller::Player;
 use crate::player::InputState;
@@ -115,7 +116,13 @@ pub fn fire_hitscan(
 
     // During Tactical Visor: redirect aim toward nearest enemy in range.
     let direction: Vec3 = if ult_active {
-        let ult_range = hero_query.single().map(|h| h.def.ult_aim_range).unwrap_or(10.0);
+        let ult_range = hero_query.single().map(|h| {
+            if let HeroAbilityKit::Soldier { ult_aim_range, .. } = &h.def.kit {
+                *ult_aim_range
+            } else {
+                10.0
+            }
+        }).unwrap_or(10.0);
         find_auto_aim_dir(origin, *cam_forward, ult_range, &enemy_query)
             .map(|d| *d)
             .unwrap_or(*cam_forward)

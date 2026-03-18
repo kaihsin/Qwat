@@ -134,9 +134,7 @@ pub fn move_player(
     }
 
     let speed = match hero_opt {
-        Some(hero) if hero.abilities.shift.is_active() => hero.def.move_speed * SPRINT_MULTIPLIER,
         Some(hero) => hero.def.move_speed,
-        None if input.sprint => MOVE_SPEED * SPRINT_MULTIPLIER,
         None => MOVE_SPEED,
     };
 

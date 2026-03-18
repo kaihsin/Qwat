@@ -5,6 +5,7 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 
 use crate::game::Respawning;
+use crate::heroes::definition::HeroAbilityKit;
 use crate::heroes::instance::HeroInstance;
 use crate::player::camera::PlayerCamera;
 use crate::player::controller::Player;
@@ -56,7 +57,6 @@ pub fn setup_biotic_field_assets(
 pub fn tick_abilities(mut query: Query<&mut HeroInstance>, time: Res<Time>) {
     let dt = time.delta_secs();
     for mut hero in &mut query {
-        hero.abilities.shift.tick(dt);
         hero.abilities.e.tick(dt);
         hero.abilities.ult.tick(dt);
     }
@@ -75,65 +75,75 @@ pub fn use_abilities(
     let Ok((player_entity, mut hero, is_respawning)) = query.single_mut() else { return };
     if is_respawning { return; }
 
-    // Shift — Sprint
-    if input.ability_shift && hero.abilities.shift.is_ready() {
-        hero.abilities.shift.activate();
-    }
+    // Copy the 'static def pointer to avoid borrow conflicts with hero.abilities
+    let def = hero.def;
 
-    // E — Biotic Field: throw a device to the aimed surface, heals in radius
-    if input.ability_e && hero.abilities.e.is_ready() {
-        if let (Some(assets), Ok(cam_tf)) = (assets.as_ref(), camera_query.single()) {
-            let cam_pos = cam_tf.translation();
-            let cam_fwd: Dir3 = cam_tf.forward();
-            let throw_range = 15.0_f32;
-            let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+    match &def.kit {
+        HeroAbilityKit::Soldier {
+            biotic_field_radius, biotic_field_heal_per_sec,
+            biotic_field_duration, ult_aim_range: _, ult_duration: _, ..
+        } => {
+            let radius = *biotic_field_radius;
+            let hps    = *biotic_field_heal_per_sec;
+            let dur    = *biotic_field_duration;
 
-            // Cast a ray from camera to find where the device lands
-            let land = if let Some(hit) = spatial_query.cast_ray(cam_pos, cam_fwd, throw_range, true, &filter) {
-                let p = cam_pos + *cam_fwd * hit.distance;
-                Vec3::new(p.x, p.y + 0.06, p.z)
-            } else {
-                // No hit — project forward on the ground plane
-                let fwd_flat = Vec3::new(cam_fwd.x, 0.0, cam_fwd.z).normalize_or_zero();
-                let p = cam_pos + fwd_flat * throw_range.min(10.0);
-                Vec3::new(p.x, 0.06, p.z)
-            };
+            // E — Biotic Field
+            if input.ability_e && hero.abilities.e.is_ready() {
+                if let (Some(assets), Ok(cam_tf)) = (assets.as_ref(), camera_query.single()) {
+                    let cam_pos = cam_tf.translation();
+                    let cam_fwd: Dir3 = cam_tf.forward();
+                    let throw_range = 15.0_f32;
+                    let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+                    let land = if let Some(hit) = spatial_query.cast_ray(cam_pos, cam_fwd, throw_range, true, &filter) {
+                        let p = cam_pos + *cam_fwd * hit.distance;
+                        Vec3::new(p.x, p.y + 0.06, p.z)
+                    } else {
+                        let fwd_flat = Vec3::new(cam_fwd.x, 0.0, cam_fwd.z).normalize_or_zero();
+                        let p = cam_pos + fwd_flat * throw_range.min(10.0);
+                        Vec3::new(p.x, 0.06, p.z)
+                    };
+                    hero.abilities.e.activate();
+                    commands.spawn((
+                        BioticField {
+                            heal_per_sec: hps,
+                            radius,
+                            timer: Timer::from_seconds(dur, TimerMode::Once),
+                        },
+                        Mesh3d(assets.mesh.clone()),
+                        MeshMaterial3d(assets.material.clone()),
+                        Transform {
+                            translation: land,
+                            scale: Vec3::new(radius, 1.0, radius),
+                            ..default()
+                        },
+                        GlobalTransform::default(),
+                    ));
+                    vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                        kind: crate::vfx::AbilityVfxKind::BioticField { duration_secs: dur },
+                        position: land,
+                    });
+                }
+            }
 
-            let radius = hero.def.biotic_field_radius;
-            hero.abilities.e.activate();
-            commands.spawn((
-                BioticField {
-                    heal_per_sec: hero.def.biotic_field_heal_per_sec,
-                    radius,
-                    timer: Timer::from_seconds(hero.def.biotic_field_duration, TimerMode::Once),
-                },
-                Mesh3d(assets.mesh.clone()),
-                MeshMaterial3d(assets.material.clone()),
-                Transform {
-                    translation: land,
-                    scale: Vec3::new(radius, 1.0, radius),
-                    ..default()
-                },
-                GlobalTransform::default(),
-            ));
-            vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
-                kind: crate::vfx::AbilityVfxKind::BioticField {
-                    duration_secs: hero.def.biotic_field_duration,
-                },
-                position: land,
-            });
+            // Q — Tactical Visor
+            if input.ability_q && hero.ultimate_charge >= 100.0 && hero.abilities.ult.is_ready() {
+                hero.abilities.ult.activate();
+                hero.ultimate_charge = 0.0;
+                if let Ok(cam_tf) = camera_query.single() {
+                    vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                        kind: crate::vfx::AbilityVfxKind::TacticalVisor,
+                        position: cam_tf.translation(),
+                    });
+                }
+            }
         }
-    }
 
-    // Q — Tactical Visor (ultimate)
-    if input.ability_q && hero.ultimate_charge >= 100.0 && hero.abilities.ult.is_ready() {
-        hero.abilities.ult.activate();
-        hero.ultimate_charge = 0.0;
-        if let Ok(cam_tf) = camera_query.single() {
-            vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
-                kind: crate::vfx::AbilityVfxKind::TacticalVisor,
-                position: cam_tf.translation(),
-            });
+        HeroAbilityKit::Breacher { .. } => {
+            // E and Q implemented in later tasks
+        }
+
+        HeroAbilityKit::Phantom { .. } => {
+            // E and Q implemented in later tasks
         }
     }
 }
