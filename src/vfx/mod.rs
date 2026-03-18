@@ -24,6 +24,9 @@ pub enum VfxEvent {
 pub enum AbilityVfxKind {
     BioticField { duration_secs: f32 },
     TacticalVisor,
+    MineDetonate,
+    KineticChargeDash { direction: Vec3 },
+    ThermalSightActivate,
 }
 
 pub struct VfxPlugin;
@@ -85,6 +88,15 @@ fn spawn_vfx(
                         Transform::from_translation(*position),
                         crate::game::DespawnAfter(Timer::from_seconds(0.6, TimerMode::Once)),
                     ));
+                }
+                AbilityVfxKind::MineDetonate => {
+                    // filled in Task 4
+                }
+                AbilityVfxKind::KineticChargeDash { .. } => {
+                    // filled in Task 5
+                }
+                AbilityVfxKind::ThermalSightActivate => {
+                    // filled in Task 7
                 }
             },
             VfxEvent::Death { .. } => {
