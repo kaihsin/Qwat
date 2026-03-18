@@ -1,9 +1,10 @@
-# Ability VFX
-
-**Date:** 2026-03-18  
-**Status:** Implemented
-
 ---
+title: Ability VFX
+status: Implemented
+---
+
+# RFC 011 — Ability VFX
+
 
 ## Design
 

@@ -1,9 +1,10 @@
-# Multi-Hero System
-
-**Date:** 2026-03-16  
-**Status:** Implemented
-
 ---
+title: Multi-Hero System
+status: Implemented
+---
+
+# RFC 009 — Multi-Hero System
+
 
 ## Design
 
