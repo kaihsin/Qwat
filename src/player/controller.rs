@@ -1,8 +1,8 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
+use crate::heroes::definition::HeroDefinition;
 use crate::heroes::instance::HeroInstance;
-use crate::heroes::roster::soldier::SOLDIER;
 use crate::player::{camera::PlayerCamera, input::InputState};
 use crate::weapons::damage::Health;
 use crate::weapons::hitscan::{Weapon, WeaponType};
@@ -16,6 +16,10 @@ pub const SPRINT_COOLDOWN: f32 = 8.0;
 const EYE_HEIGHT: f32 = 0.6;
 /// How far below the capsule origin to check for ground.
 const GROUND_CHECK_DIST: f32 = 0.15;
+
+/// Set on the hero select screen; read by spawn_player on OnEnter(InGame).
+#[derive(Resource)]
+pub struct SelectedHero(pub &'static HeroDefinition);
 
 /// Marker component for the local player entity.
 #[derive(Component)]
@@ -51,8 +55,18 @@ impl Default for SprintAbility {
 }
 
 /// Spawn the player with a physics capsule and a child camera.
-pub fn spawn_player(mut commands: Commands, existing: Query<(), With<Player>>) {
-    if !existing.is_empty() { return; } // already spawned (e.g. resuming from Paused)
+pub fn spawn_player(
+    mut commands: Commands,
+    existing: Query<(), With<Player>>,
+    selected: Option<Res<SelectedHero>>,
+) {
+    if !existing.is_empty() { return; }
+
+    let def: &'static HeroDefinition = selected
+        .as_ref()
+        .map(|s| s.0)
+        .unwrap_or(&crate::heroes::roster::soldier::SOLDIER);
+
     commands
         .spawn((
             (
@@ -75,24 +89,23 @@ pub fn spawn_player(mut commands: Commands, existing: Query<(), With<Player>>) {
                 ViewVisibility::default(),
                 Weapon {
                     weapon_type: WeaponType::Hitscan {
-                        damage: SOLDIER.weapon.damage,
-                        range: SOLDIER.weapon.range,
+                        damage: def.weapon.damage,
+                        range: def.weapon.range,
                     },
-                    fire_rate: SOLDIER.weapon.fire_rate,
+                    fire_rate: def.weapon.fire_rate,
                     fire_timer: 0.0,
-                    ammo: SOLDIER.weapon.ammo,
-                    max_ammo: SOLDIER.weapon.ammo,
-                    reload_time: SOLDIER.weapon.reload_time,
+                    ammo: def.weapon.ammo,
+                    max_ammo: def.weapon.ammo,
+                    reload_time: def.weapon.reload_time,
                     reload_timer: 0.0,
                     reloading: false,
                 },
-                HeroInstance::new(&SOLDIER),
-                Health::new(SOLDIER.max_hp),
+                HeroInstance::new(def),
+                Health::new(def.max_hp),
                 SprintAbility::default(),
-                // Ground detection: cast a small sphere straight down
                 ShapeCaster::new(
                     Collider::sphere(0.35),
-                    Vec3::new(0.0, -0.5, 0.0), // bottom of cylinder, just above contact point
+                    Vec3::new(0.0, -0.5, 0.0),
                     Quat::IDENTITY,
                     Dir3::NEG_Y,
                 )

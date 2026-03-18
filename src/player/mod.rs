@@ -14,6 +14,7 @@ use crate::AppState;
 
 pub use input::InputState;
 pub use controller::SprintAbility;
+pub use controller::SelectedHero;
 
 /// Whether the game intends the cursor to be locked (independent of OS state).
 #[derive(Resource)]
@@ -29,6 +30,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(OnEnter(AppState::InGame), (reset_input_state, lock_cursor_on_enter))
             .add_systems(OnEnter(AppState::Paused), (reset_input_state, unlock_cursor_on_pause))
             .add_systems(OnEnter(AppState::MainMenu), unlock_cursor_on_menu)
+            .add_systems(OnEnter(AppState::HeroSelect), unlock_cursor_on_menu)
             .add_systems(PreUpdate, gather_input.run_if(in_state(AppState::InGame)))
             .add_systems(Update, toggle_cursor_lock.run_if(in_state(AppState::InGame)))
             .add_systems(Update, enforce_cursor_state)

@@ -5,6 +5,8 @@ use bevy::prelude::*;
 use bevy::camera::visibility::RenderLayers;
 use bevy_egui::{egui, EguiContext, EguiContexts, EguiPrimaryContextPass, PrimaryEguiContext};
 use crate::AppState;
+use crate::heroes::roster::{breacher::BREACHER, phantom::PHANTOM, soldier::SOLDIER};
+use crate::player::SelectedHero;
 use crate::settings::{Binding, KeyBindings};
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
@@ -107,9 +109,11 @@ impl Plugin for UiPlugin {
             .init_resource::<PendingRebind>()
             .add_systems(Startup, spawn_ui_camera)
             .add_systems(OnEnter(AppState::MainMenu), ui_camera_enter_menu)
+            .add_systems(OnEnter(AppState::HeroSelect), ui_camera_enter_hero_select)
             .add_systems(OnEnter(AppState::InGame), ui_camera_enter_ingame)
             .add_systems(Update, (tick_hit_marker, tick_hit_indicators).run_if(in_state(AppState::InGame)))
             .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)))
+            .add_systems(EguiPrimaryContextPass, draw_hero_select.run_if(in_state(AppState::HeroSelect)))
             .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)))
             .add_systems(EguiPrimaryContextPass, draw_pause_menu.run_if(in_state(AppState::Paused)))
             .add_systems(EguiPrimaryContextPass, draw_settings_panel)
@@ -137,6 +141,12 @@ fn spawn_ui_camera(mut commands: Commands) {
 }
 
 fn ui_camera_enter_menu(mut q: Query<&mut Camera, With<UiCamera>>) {
+    if let Ok(mut cam) = q.single_mut() {
+        cam.clear_color = ClearColorConfig::Custom(Color::BLACK);
+    }
+}
+
+fn ui_camera_enter_hero_select(mut q: Query<&mut Camera, With<UiCamera>>) {
     if let Ok(mut cam) = q.single_mut() {
         cam.clear_color = ClearColorConfig::Custom(Color::BLACK);
     }
@@ -914,6 +924,59 @@ fn draw_hud(
     Ok(())
 }
 
+fn draw_hero_select(
+    mut contexts: EguiContexts,
+    mut commands: Commands,
+    mut next_state: ResMut<NextState<AppState>>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+
+    egui::CentralPanel::default().show(ctx, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space(40.0);
+            ui.heading("SELECT YOUR HERO");
+            ui.add_space(24.0);
+
+            ui.horizontal(|ui| {
+                let heroes: &[(&crate::heroes::definition::HeroDefinition, &str)] = &[
+                    (&SOLDIER, "Assault rifle\nHeal field (E)\nTactical Visor (Q)"),
+                    (&BREACHER, "Pump shotgun\nProximity Mine (E)\nKinetic Charge (Q)"),
+                    (&PHANTOM, "Bolt-action rifle\nDecoy (E)\nThermal Sight (Q)"),
+                ];
+
+                let card_w = 220.0_f32;
+                let available = ui.available_width();
+                let spacing = (available - card_w * 3.0).max(0.0) / 4.0;
+
+                for (def, ability_text) in heroes {
+                    ui.add_space(spacing);
+                    ui.group(|ui| {
+                        ui.set_width(card_w);
+                        ui.vertical_centered(|ui| {
+                            ui.label(egui::RichText::new(def.name).size(22.0).strong());
+                            ui.label(
+                                egui::RichText::new(def.role)
+                                    .size(14.0)
+                                    .color(egui::Color32::from_rgb(180, 180, 180)),
+                            );
+                            ui.separator();
+                            ui.label(format!("HP: {:.0}   Speed: {:.1}", def.max_hp, def.move_speed));
+                            ui.add_space(6.0);
+                            ui.label(*ability_text);
+                            ui.add_space(10.0);
+                            if ui.button(egui::RichText::new("  SELECT  ").size(16.0)).clicked() {
+                                commands.insert_resource(SelectedHero(def));
+                                next_state.set(AppState::InGame);
+                            }
+                        });
+                    });
+                }
+            });
+        });
+    });
+    Ok(())
+}
+
 fn draw_main_menu(
     mut contexts: EguiContexts,
     mut next_state: ResMut<NextState<AppState>>,
@@ -929,7 +992,7 @@ fn draw_main_menu(
             ui.heading("QWAT");
             ui.add_space(16.0);
             if ui.button("  Play  ").clicked() {
-                next_state.set(AppState::InGame);
+                next_state.set(AppState::HeroSelect);
             }
             if ui.button("  Settings  ").clicked() {
                 show_settings.0 = true;

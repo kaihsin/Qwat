@@ -17,6 +17,7 @@ mod weapons;
 pub enum AppState {
     #[default]
     MainMenu,
+    HeroSelect,
     InGame,
     Paused,
 }
