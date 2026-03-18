@@ -90,7 +90,11 @@ fn spawn_vfx(
                     ));
                 }
                 AbilityVfxKind::MineDetonate => {
-                    // filled in Task 4
+                    commands.spawn((
+                        ParticleEffect::new(assets.mine_explosion.clone()),
+                        Transform::from_translation(*position),
+                        crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
+                    ));
                 }
                 AbilityVfxKind::KineticChargeDash { .. } => {
                     // filled in Task 5

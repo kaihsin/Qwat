@@ -131,6 +131,37 @@ pub fn setup_biotic_field_ring_assets(
     });
 }
 
+/// Danger ring showing the mine's blast radius.
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
+pub struct MineRadiusMaterial {}
+
+impl Material for MineRadiusMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/mine_radius.wgsl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+}
+
+#[derive(Resource)]
+pub struct MineRadiusAssets {
+    /// Thin Annulus (inner=0.85, outer=1.0). Scale to mine_radius at spawn.
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<MineRadiusMaterial>,
+}
+
+pub fn setup_mine_radius_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<MineRadiusMaterial>>,
+) {
+    commands.insert_resource(MineRadiusAssets {
+        mesh: meshes.add(Annulus::new(0.85, 1.0)),
+        material: materials.add(MineRadiusMaterial {}),
+    });
+}
+
 /// Added to the player entity while Phantom's Q (Thermal Sight) is active.
 #[derive(Component)]
 pub struct ThermalSight {
@@ -266,6 +297,7 @@ pub fn use_abilities(
     decoy_assets: Option<Res<DecoyAssets>>,
     ring_assets: Option<Res<BioticFieldRingAssets>>,
     vfx_assets: Option<Res<crate::vfx::effects::VfxAssets>>,
+    mine_radius_assets: Option<Res<MineRadiusAssets>>,
 ) {
     let Ok((player_entity, mut hero, is_respawning, thermal_active)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -378,22 +410,50 @@ pub fn use_abilities(
                         if let Ok(mut count) = mine_count_query.single_mut() {
                             count.0 += 1;
                         }
-                        commands.spawn((
-                            GameWorld,
-                            ProximityMine {
-                                damage: mine_damage,
-                                radius: mine_radius,
-                                owner: player_entity,
-                                owner_team: TeamSide::Blue,
-                            },
-                            Transform::from_translation(pos),
-                            GlobalTransform::default(),
-                            Mesh3d(mine_assets.mesh.clone()),
-                            MeshMaterial3d(mine_assets.material.clone()),
-                            Visibility::Visible,
-                            InheritedVisibility::default(),
-                            ViewVisibility::default(),
-                        ));
+                        let mine_radius_ref = mine_radius_assets.as_ref();
+                        let vfx_assets_ref2 = vfx_assets.as_ref();
+                        commands
+                            .spawn((
+                                GameWorld,
+                                ProximityMine {
+                                    damage: mine_damage,
+                                    radius: mine_radius,
+                                    owner: player_entity,
+                                    owner_team: TeamSide::Blue,
+                                },
+                                Transform::from_translation(pos),
+                                GlobalTransform::default(),
+                                Mesh3d(mine_assets.mesh.clone()),
+                                MeshMaterial3d(mine_assets.material.clone()),
+                                Visibility::Visible,
+                                InheritedVisibility::default(),
+                                ViewVisibility::default(),
+                            ))
+                            .with_children(|parent| {
+                                // Danger ring at mine_radius scale
+                                if let Some(mra) = mine_radius_ref {
+                                    parent.spawn((
+                                        Mesh3d(mra.mesh.clone()),
+                                        MeshMaterial3d(mra.material.clone()),
+                                        Transform {
+                                            scale: Vec3::new(mine_radius, 1.0, mine_radius),
+                                            translation: Vec3::new(0.0, 0.05, 0.0),
+                                            ..default()
+                                        },
+                                        GlobalTransform::default(),
+                                        Visibility::Inherited,
+                                        InheritedVisibility::default(),
+                                        ViewVisibility::default(),
+                                    ));
+                                }
+                                // Idle sparks
+                                if let Some(va) = vfx_assets_ref2 {
+                                    parent.spawn((
+                                        ParticleEffect::new(va.mine_idle_sparks.clone()),
+                                        Transform::default(),
+                                    ));
+                                }
+                            });
                     }
                 }
             }
@@ -463,6 +523,7 @@ pub fn tick_proximity_mines(
     mut mine_count_query: Query<&mut ActiveMineCount>,
     player_query: Query<Entity, With<crate::player::controller::Player>>,
     mut damage_writer: MessageWriter<DamageEvent>,
+    mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
 ) {
     let player_entity = player_query.single().ok();
 
@@ -477,6 +538,10 @@ pub fn tick_proximity_mines(
                     source: mine.owner,
                 });
                 commands.entity(mine_entity).despawn();
+                vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                    kind: crate::vfx::AbilityVfxKind::MineDetonate,
+                    position: mine_tf.translation,
+                });
                 // Decrement mine counter on the owner player
                 if let Some(pe) = player_entity {
                     if pe == mine.owner {
