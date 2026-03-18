@@ -3,7 +3,7 @@ title: Multi-Hero System
 status: Implemented
 ---
 
-# RFC 009 — Multi-Hero System
+# RFC 007 — Multi-Hero System
 
 
 ## Design
