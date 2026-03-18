@@ -96,8 +96,15 @@ fn spawn_vfx(
                         crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
                     ));
                 }
-                AbilityVfxKind::KineticChargeDash { .. } => {
-                    // filled in Task 5
+                AbilityVfxKind::KineticChargeDash { direction } => {
+                    let mut transform = Transform::from_translation(*position);
+                    transform.look_to(*direction, Vec3::Y);
+                    commands.spawn((
+                        ParticleEffect::new(assets.charge_trail.clone()),
+                        transform,
+                        crate::game::DespawnAfter(Timer::from_seconds(1.5, TimerMode::Once)),
+                        crate::game::GameWorld,
+                    ));
                 }
                 AbilityVfxKind::ThermalSightActivate => {
                     // filled in Task 7

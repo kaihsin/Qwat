@@ -1,7 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
-use crate::heroes::abilities::ActiveMineCount;
+use crate::heroes::abilities::{ActiveMineCount, ChargeIndicator, ChargeIndicatorAssets};
 use crate::heroes::definition::HeroDefinition;
 use crate::heroes::instance::HeroInstance;
 use crate::player::{camera::PlayerCamera, input::InputState};
@@ -60,6 +60,7 @@ pub fn spawn_player(
     mut commands: Commands,
     existing: Query<(), With<Player>>,
     selected: Option<Res<SelectedHero>>,
+    charge_assets: Option<Res<ChargeIndicatorAssets>>,
 ) {
     if !existing.is_empty() { return; }
 
@@ -129,6 +130,17 @@ pub fn spawn_player(
                 PlayerCamera::default(),
                 Transform::from_xyz(0.0, EYE_HEIGHT, 0.0),
             ));
+            if let crate::heroes::definition::HeroAbilityKit::Breacher { .. } = def.kit {
+                if let Some(ref ca) = charge_assets {
+                    parent.spawn((
+                        ChargeIndicator,
+                        Mesh3d(ca.mesh.clone()),
+                        MeshMaterial3d(ca.material.clone()),
+                        Transform::from_xyz(0.0, 0.05, -2.0),
+                        Visibility::Hidden,
+                    ));
+                }
+            }
         });
 }
 

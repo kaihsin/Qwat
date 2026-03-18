@@ -463,12 +463,17 @@ pub fn use_abilities(
                 if let Ok(cam_tf) = camera_query.single() {
                     let fwd = cam_tf.forward();
                     let dir = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or_zero();
+                    let player_translation = cam_tf.translation();
                     hero.abilities.ult.activate();
                     commands.entity(player_entity).insert(KineticCharge {
                         remaining: charge_duration,
                         direction: dir,
                         damage: charge_damage,
                         hit: HashSet::new(),
+                    });
+                    vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
+                        kind: crate::vfx::AbilityVfxKind::KineticChargeDash { direction: dir },
+                        position: player_translation,
                     });
                 }
             }
@@ -615,6 +620,51 @@ pub fn tick_kinetic_charge(
 
     if charge.remaining <= 0.0 {
         commands.entity(player_entity).remove::<KineticCharge>();
+    }
+}
+
+/// Floor arc indicator showing Kinetic Charge is ready.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone, Default)]
+pub struct ChargeIndicatorMaterial {}
+
+impl Material for ChargeIndicatorMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/charge_indicator.wgsl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+}
+
+#[derive(Resource)]
+pub struct ChargeIndicatorAssets {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<ChargeIndicatorMaterial>,
+}
+
+pub fn setup_charge_indicator_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ChargeIndicatorMaterial>>,
+) {
+    let mesh = meshes.add(Annulus::new(0.3, 0.5));
+    let material = materials.add(ChargeIndicatorMaterial::default());
+    commands.insert_resource(ChargeIndicatorAssets { mesh, material });
+}
+
+/// Marker component for the charge indicator child entity on the player.
+#[derive(Component)]
+pub struct ChargeIndicator;
+
+/// Show the charge indicator when Q (Kinetic Charge) is ready and not active.
+pub fn tick_charge_indicator(
+    player_query: Query<(&HeroInstance, Has<KineticCharge>), With<crate::player::controller::Player>>,
+    mut indicator_query: Query<&mut Visibility, With<ChargeIndicator>>,
+) {
+    let Ok((hero, charging)) = player_query.single() else { return; };
+    let show = !charging && hero.abilities.ult.is_ready();
+    for mut vis in &mut indicator_query {
+        *vis = if show { Visibility::Inherited } else { Visibility::Hidden };
     }
 }
 

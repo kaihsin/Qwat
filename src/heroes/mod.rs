@@ -8,10 +8,10 @@ use bevy::prelude::*;
 
 use abilities::{
     charge_ultimate, setup_biotic_field_assets, setup_biotic_field_ring_assets, setup_decoy_assets,
-    setup_mine_assets, setup_mine_radius_assets, setup_thermal_assets, tick_abilities,
-    tick_biotic_fields, tick_decoys, tick_kinetic_charge, tick_proximity_mines, tick_thermal_sight,
-    use_abilities, BioticFieldMaterial, BioticFieldRingMaterial, MineRadiusAssets,
-    MineRadiusMaterial,
+    setup_charge_indicator_assets, setup_mine_assets, setup_mine_radius_assets, setup_thermal_assets,
+    tick_abilities, tick_biotic_fields, tick_charge_indicator, tick_decoys, tick_kinetic_charge,
+    tick_proximity_mines, tick_thermal_sight, use_abilities, BioticFieldMaterial,
+    BioticFieldRingMaterial, ChargeIndicatorMaterial, MineRadiusMaterial,
 };
 
 pub use instance::HeroInstance;
@@ -23,10 +23,11 @@ impl Plugin for HeroesPlugin {
         app.add_plugins(MaterialPlugin::<BioticFieldMaterial>::default())
             .add_plugins(MaterialPlugin::<BioticFieldRingMaterial>::default())
             .add_plugins(MaterialPlugin::<MineRadiusMaterial>::default())
-            .add_systems(Startup, (setup_biotic_field_assets, setup_biotic_field_ring_assets, setup_mine_assets, setup_mine_radius_assets, setup_decoy_assets, setup_thermal_assets))
+            .add_plugins(MaterialPlugin::<ChargeIndicatorMaterial>::default())
+            .add_systems(Startup, (setup_biotic_field_assets, setup_biotic_field_ring_assets, setup_mine_assets, setup_mine_radius_assets, setup_decoy_assets, setup_thermal_assets, setup_charge_indicator_assets))
             .add_systems(
                 Update,
-                (tick_abilities, use_abilities, tick_biotic_fields, tick_proximity_mines, tick_kinetic_charge, charge_ultimate, tick_decoys, tick_thermal_sight),
+                (tick_abilities, use_abilities, tick_biotic_fields, tick_proximity_mines, tick_kinetic_charge, charge_ultimate, tick_decoys, tick_thermal_sight, tick_charge_indicator.run_if(in_state(crate::AppState::InGame))),
             );
     }
 }
