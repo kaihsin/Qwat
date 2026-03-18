@@ -14,6 +14,48 @@ use crate::player::controller::Player;
 use crate::player::InputState;
 use crate::weapons::damage::{DamageEvent, Health};
 
+/// Spawned by Phantom's E ability. Walks forward to attract bot fire.
+#[derive(Component)]
+pub struct Decoy {
+    pub timer: Timer,
+    pub direction: Vec3,
+    pub speed: f32,
+}
+
+#[derive(Resource)]
+pub struct DecoyAssets {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<StandardMaterial>,
+}
+
+pub fn setup_decoy_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(DecoyAssets {
+        mesh: meshes.add(Capsule3d::new(0.4, 1.0)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.6, 0.6, 1.0), // bluish — distinct from bots
+            ..default()
+        }),
+    });
+}
+
+pub fn tick_decoys(
+    mut commands: Commands,
+    mut query: Query<(Entity, &mut Decoy, &mut Transform)>,
+    time: Res<Time>,
+) {
+    for (entity, mut decoy, mut tf) in &mut query {
+        decoy.timer.tick(time.delta());
+        tf.translation += decoy.direction * decoy.speed * time.delta_secs();
+        if decoy.timer.just_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// In-world heal zone spawned by Biotic Field (E ability).
 #[derive(Component)]
 pub struct BioticField {
@@ -119,6 +161,7 @@ pub fn use_abilities(
     mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
     mine_assets: Option<Res<MineAssets>>,
     mut mine_count_query: Query<&mut ActiveMineCount, With<Player>>,
+    decoy_assets: Option<Res<DecoyAssets>>,
 ) {
     let Ok((player_entity, mut hero, is_respawning)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -242,8 +285,40 @@ pub fn use_abilities(
             }
         }
 
-        HeroAbilityKit::Phantom { .. } => {
-            // E and Q implemented in later tasks
+        HeroAbilityKit::Phantom { decoy_duration, decoy_speed, thermal_duration, .. } => {
+            let decoy_duration  = *decoy_duration;
+            let decoy_speed     = *decoy_speed;
+            let thermal_duration = *thermal_duration;
+
+            // E — Decoy
+            if input.ability_e && hero.abilities.e.is_ready() {
+                if let (Ok(cam_tf), Some(decoy_assets)) = (camera_query.single(), decoy_assets.as_ref()) {
+                    let fwd = cam_tf.forward();
+                    let dir = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or_zero();
+                    let pos = cam_tf.translation();
+                    hero.abilities.e.activate();
+                    commands.spawn((
+                        GameWorld,
+                        Decoy {
+                            timer: Timer::from_seconds(decoy_duration, TimerMode::Once),
+                            direction: dir,
+                            speed: decoy_speed,
+                        },
+                        crate::game::Team(crate::game::TeamSide::Blue),
+                        Health::new(1.0),
+                        Transform::from_translation(pos),
+                        GlobalTransform::default(),
+                        Mesh3d(decoy_assets.mesh.clone()),
+                        MeshMaterial3d(decoy_assets.material.clone()),
+                        Visibility::Visible,
+                        InheritedVisibility::default(),
+                        ViewVisibility::default(),
+                    ));
+                }
+            }
+
+            // Q — Thermal Sight (Task 9)
+            let _ = thermal_duration; // suppress unused warning until Task 9
         }
     }
 }

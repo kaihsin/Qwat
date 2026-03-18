@@ -26,10 +26,6 @@ pub fn spawn_bots(
     existing: Query<(), (With<GameWorld>, With<BotController>)>,
 ) {
     if !existing.is_empty() { return; }
-    let bot_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.9, 0.4, 0.1),
-        ..default()
-    });
     let mesh = meshes.add(Capsule3d::new(0.4, 1.0));
 
     let names = ["Bot Alpha", "Bot Bravo", "Bot Charlie", "Bot Delta"];
@@ -47,6 +43,13 @@ pub fn spawn_bots(
             .copied()
             .unwrap_or(Vec3::new(0.0, 2.0, -15.0 - i as f32 * 3.0));
 
+        // Each bot gets its own material handle so Thermal Sight can swap
+        // individual bot materials without affecting others.
+        let bot_mat = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.9, 0.4, 0.1),
+            ..default()
+        });
+
         commands.spawn((
                 (
                     GameWorld,
@@ -63,7 +66,7 @@ pub fn spawn_bots(
                 (
                     GlobalTransform::default(),
                     Mesh3d(mesh.clone()),
-                    MeshMaterial3d(bot_mat.clone()),
+                    MeshMaterial3d(bot_mat),
                     Visibility::Visible,
                     InheritedVisibility::default(),
                     ViewVisibility::default(),
