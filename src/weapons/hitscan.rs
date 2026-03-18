@@ -104,7 +104,17 @@ pub fn fire_hitscan(
         WeaponType::Projectile { damage, .. } => damage,
     };
 
-    let ult_active = hero_query.single().map(|h| h.abilities.ult.is_active()).unwrap_or(false);
+    let (ult_active, ult_range) = hero_query.single()
+        .map(|h| {
+            let active = h.abilities.ult.is_active();
+            let range = if let HeroAbilityKit::Soldier { ult_aim_range, .. } = &h.def.kit {
+                *ult_aim_range
+            } else {
+                10.0
+            };
+            (active, range)
+        })
+        .unwrap_or((false, 10.0));
 
     let can_fire = if ult_active { weapon.can_fire_ult() } else { weapon.can_fire() };
     if !input.fire_primary || !can_fire {
@@ -116,13 +126,6 @@ pub fn fire_hitscan(
 
     // During Tactical Visor: redirect aim toward nearest enemy in range.
     let direction: Vec3 = if ult_active {
-        let ult_range = hero_query.single().map(|h| {
-            if let HeroAbilityKit::Soldier { ult_aim_range, .. } = &h.def.kit {
-                *ult_aim_range
-            } else {
-                10.0
-            }
-        }).unwrap_or(10.0);
         find_auto_aim_dir(origin, *cam_forward, ult_range, &enemy_query)
             .map(|d| *d)
             .unwrap_or(*cam_forward)

@@ -1,4 +1,4 @@
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct WeaponConfig {
     pub damage: f32,
     pub range: f32,
@@ -9,7 +9,7 @@ pub struct WeaponConfig {
     pub pellets: u8,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum HeroAbilityKit {
     Soldier {
         biotic_field_cooldown: f32,
@@ -37,7 +37,7 @@ pub enum HeroAbilityKit {
     },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct HeroDefinition {
     pub name: &'static str,
     pub role: &'static str,

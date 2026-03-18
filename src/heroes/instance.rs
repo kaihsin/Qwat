@@ -60,9 +60,9 @@ impl HeroInstance {
             HeroAbilityKit::Breacher { e_cooldown, charge_duration, charge_cooldown, .. } =>
                 (AbilitySlot::new(*e_cooldown, 0.1),
                  AbilitySlot::new(*charge_cooldown, *charge_duration)),
-            HeroAbilityKit::Phantom { e_cooldown, decoy_duration, .. } =>
+            HeroAbilityKit::Phantom { e_cooldown, decoy_duration, thermal_duration, .. } =>
                 (AbilitySlot::new(*e_cooldown, *decoy_duration),
-                 AbilitySlot::new(0.0, 5.0)),
+                 AbilitySlot::new(0.0, *thermal_duration)),
         };
         Self {
             def,
