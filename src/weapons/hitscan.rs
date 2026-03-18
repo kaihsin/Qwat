@@ -15,6 +15,7 @@ use crate::weapons::projectile::{Projectile, ProjectileAssets};
 pub enum WeaponType {
     Hitscan { damage: f32, range: f32 },
     Projectile { damage: f32, speed: f32, lifetime: f32 },
+    Shotgun { damage_per_pellet: f32, pellets: u8, spread_degrees: f32 },
 }
 
 /// Weapon state attached to the player entity.
@@ -99,9 +100,12 @@ pub fn fire_hitscan(
     if is_respawning { return; }
     let Ok(cam_transform) = camera_query.single() else { return };
 
-    let damage = match weapon.weapon_type {
-        WeaponType::Hitscan { damage, .. } => damage,
-        WeaponType::Projectile { damage, .. } => damage,
+    // Extract per-pellet damage, pellet count, and spread
+    let (pellet_damage, pellet_count, spread_rad) = match weapon.weapon_type {
+        WeaponType::Hitscan { damage, .. }    => (damage, 1u8, 0.0f32),
+        WeaponType::Projectile { damage, .. } => (damage, 1u8, 0.0f32),
+        WeaponType::Shotgun { damage_per_pellet, pellets, spread_degrees } =>
+            (damage_per_pellet, pellets, spread_degrees.to_radians()),
     };
 
     let (ult_active, ult_range) = hero_query.single()
@@ -124,8 +128,8 @@ pub fn fire_hitscan(
     let origin = cam_transform.translation();
     let cam_forward: Dir3 = cam_transform.forward();
 
-    // During Tactical Visor: redirect aim toward nearest enemy in range.
-    let direction: Vec3 = if ult_active {
+    // During Tactical Visor: redirect toward nearest enemy
+    let base_dir: Vec3 = if ult_active {
         find_auto_aim_dir(origin, *cam_forward, ult_range, &enemy_query)
             .map(|d| *d)
             .unwrap_or(*cam_forward)
@@ -133,25 +137,37 @@ pub fn fire_hitscan(
         *cam_forward
     };
 
-    let projectile_entity = commands.spawn((
-        Mesh3d(assets.mesh.clone()),
-        MeshMaterial3d(assets.player_material.clone()),
-        Transform::from_translation(origin),
-        Projectile {
-            damage,
-            source: player_entity,
-            velocity: direction * 170.0,
-            lifetime: Timer::from_seconds(2.0, TimerMode::Once),
-        },
-    )).id();
+    // Spawn one projectile per pellet with spread
+    for i in 0..pellet_count {
+        let dir = if spread_rad > 0.0 && pellet_count > 1 {
+            // Fan spread: evenly distribute pellets across the spread cone
+            let t = i as f32 / (pellet_count - 1) as f32 * 2.0 - 1.0; // -1.0 to 1.0
+            let angle = t * spread_rad;
+            // Use horizontal (yaw) spread for a shotgun
+            let rot = Quat::from_axis_angle(Vec3::Y, angle);
+            (rot * base_dir).normalize()
+        } else {
+            base_dir
+        };
 
-    vfx_writer.write(crate::vfx::VfxEvent::MuzzleFlash {
-        origin,
-        direction,
-    });
-    vfx_writer.write(crate::vfx::VfxEvent::ProjectileTrail {
-        entity: projectile_entity,
-    });
+        let projectile_entity = commands.spawn((
+            Mesh3d(assets.mesh.clone()),
+            MeshMaterial3d(assets.player_material.clone()),
+            Transform::from_translation(origin),
+            Projectile {
+                damage: pellet_damage,
+                source: player_entity,
+                velocity: dir * 170.0,
+                lifetime: Timer::from_seconds(2.0, TimerMode::Once),
+            },
+        )).id();
+
+        // Only emit VFX events for the first pellet
+        if i == 0 {
+            vfx_writer.write(crate::vfx::VfxEvent::MuzzleFlash { origin, direction: base_dir });
+            vfx_writer.write(crate::vfx::VfxEvent::ProjectileTrail { entity: projectile_entity });
+        }
+    }
 
     if !ult_active {
         weapon.ammo -= 1;

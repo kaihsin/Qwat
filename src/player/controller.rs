@@ -88,9 +88,17 @@ pub fn spawn_player(
                 InheritedVisibility::default(),
                 ViewVisibility::default(),
                 Weapon {
-                    weapon_type: WeaponType::Hitscan {
-                        damage: def.weapon.damage,
-                        range: def.weapon.range,
+                    weapon_type: if def.weapon.pellets > 1 {
+                        WeaponType::Shotgun {
+                            damage_per_pellet: def.weapon.damage,
+                            pellets: def.weapon.pellets,
+                            spread_degrees: 5.0,
+                        }
+                    } else {
+                        WeaponType::Hitscan {
+                            damage: def.weapon.damage,
+                            range: def.weapon.range,
+                        }
                     },
                     fire_rate: def.weapon.fire_rate,
                     fire_timer: 0.0,
