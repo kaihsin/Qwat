@@ -14,6 +14,9 @@ use crate::player::controller::Player;
 use crate::weapons::damage::{DamageEvent, Friendly, Health};
 use crate::weapons::hitscan::Weapon;
 
+/// Must match SPRINT_DURATION in player/controller.rs.
+const SPRINT_DURATION_UI: f32 = 3.0;
+
 const BANNED_KEYS: &[KeyCode] = &[
     KeyCode::Escape,
     KeyCode::Enter,
@@ -208,6 +211,7 @@ fn draw_hud(
     camera_query: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     health_query: Query<(Entity, &Health, &GlobalTransform, Has<Friendly>), Without<Player>>,
     spatial_query: SpatialQuery,
+    sprint_query: Query<&crate::player::SprintAbility, With<Player>>,
     // Game state
     keyboard: Res<ButtonInput<KeyCode>>,
     match_state: Res<MatchState>,
@@ -219,7 +223,7 @@ fn draw_hud(
     let screen = ctx.content_rect();
     let hero = hero_query.single().ok();
     let ult_active = hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
-    let sprint_active = false; // restored in Task 3 with SprintAbility component
+    let sprint_active = sprint_query.single().map(|s| s.active).unwrap_or(false);
     let field_active = hero.map(|h| h.abilities.e.is_active()).unwrap_or(false);
 
     let overlay = ctx.layer_painter(egui::LayerId::new(
@@ -689,6 +693,36 @@ fn draw_hud(
                     }
                 });
             });
+
+        // Sprint stamina bar
+        if let Ok(sprint) = sprint_query.single() {
+            let bar_w = 120.0_f32;
+            let bar_h = 6.0_f32;
+            let bar_x = screen.center().x - bar_w / 2.0;
+            let bar_y = screen.max.y - 22.0;
+            egui::Area::new("sprint_bar".into())
+                .fixed_pos(egui::pos2(bar_x, bar_y))
+                .interactable(false)
+                .show(ctx, |ui| {
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(bar_w, bar_h),
+                        egui::Sense::hover(),
+                    );
+                    let p = ui.painter();
+                    p.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(150));
+                    let frac = (sprint.stamina / SPRINT_DURATION_UI).clamp(0.0, 1.0);
+                    if frac > 0.0 {
+                        p.rect_filled(
+                            egui::Rect::from_min_size(
+                                rect.min,
+                                egui::vec2(rect.width() * frac, rect.height()),
+                            ),
+                            3.0,
+                            egui::Color32::from_rgb(120, 210, 255),
+                        );
+                    }
+                });
+        }
 
         // Ult charge bar above Q slot
         let q_cx = hud_x + slot_size * 2.0 + gap_between * 2.0 + slot_size / 2.0;

@@ -7,12 +7,13 @@ pub mod controller;
 pub mod input;
 
 use camera::{update_camera_pitch, PlayerCamera};
-use controller::{move_player, update_grounded, update_player_yaw, Player};
+use controller::{move_player, tick_sprint, update_grounded, update_player_yaw, Player};
 use input::{gather_input, reset_input_state};
 use crate::game::Respawning;
 use crate::AppState;
 
 pub use input::InputState;
+pub use controller::SprintAbility;
 
 /// Whether the game intends the cursor to be locked (independent of OS state).
 #[derive(Resource)]
@@ -37,7 +38,7 @@ impl Plugin for PlayerPlugin {
             // Movement runs on the fixed physics tick
             .add_systems(
                 FixedUpdate,
-                (update_grounded, move_player)
+                (update_grounded, tick_sprint, move_player)
                     .chain()
                     .before(PhysicsSystems::StepSimulation)
                     .run_if(in_state(AppState::InGame)),
