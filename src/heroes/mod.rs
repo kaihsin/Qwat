@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use abilities::{
     charge_ultimate, setup_biotic_field_assets, setup_mine_assets, tick_abilities,
-    tick_biotic_fields, tick_proximity_mines, use_abilities, BioticFieldMaterial,
+    tick_biotic_fields, tick_kinetic_charge, tick_proximity_mines, use_abilities, BioticFieldMaterial,
 };
 
 pub use instance::HeroInstance;
@@ -21,7 +21,7 @@ impl Plugin for HeroesPlugin {
             .add_systems(Startup, (setup_biotic_field_assets, setup_mine_assets))
             .add_systems(
                 Update,
-                (tick_abilities, use_abilities, tick_biotic_fields, tick_proximity_mines, charge_ultimate),
+                (tick_abilities, use_abilities, tick_biotic_fields, tick_proximity_mines, tick_kinetic_charge, charge_ultimate),
             );
     }
 }

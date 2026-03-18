@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use avian3d::prelude::*;
 use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
@@ -65,6 +67,16 @@ pub struct ProximityMine {
 /// Tracks how many mines Breacher currently has active (on the player entity).
 #[derive(Component, Default)]
 pub struct ActiveMineCount(pub u32);
+
+/// Added to the player entity while Breacher's Q (Kinetic Charge) is active.
+#[derive(Component)]
+pub struct KineticCharge {
+    pub remaining: f32,
+    pub direction: Vec3,
+    pub damage: f32,
+    /// Entities already hit this charge (prevents double-damage).
+    pub hit: HashSet<Entity>,
+}
 
 /// Pre-built mesh + material for proximity mines.
 #[derive(Resource)]
@@ -214,8 +226,20 @@ pub fn use_abilities(
                 }
             }
 
-            // Q — Kinetic Charge (Task 7)
-            let _ = (charge_damage, charge_duration); // suppress unused warnings until Task 7
+            // Q — Kinetic Charge (cooldown-based, not charge-gated)
+            if input.ability_q && hero.abilities.ult.is_ready() {
+                if let Ok(cam_tf) = camera_query.single() {
+                    let fwd = cam_tf.forward();
+                    let dir = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or_zero();
+                    hero.abilities.ult.activate();
+                    commands.entity(player_entity).insert(KineticCharge {
+                        remaining: charge_duration,
+                        direction: dir,
+                        damage: charge_damage,
+                        hit: HashSet::new(),
+                    });
+                }
+            }
         }
 
         HeroAbilityKit::Phantom { .. } => {
@@ -279,6 +303,45 @@ pub fn tick_biotic_fields(
                     (health.current + field.heal_per_sec * time.delta_secs()).min(health.max);
             }
         }
+    }
+}
+
+pub fn tick_kinetic_charge(
+    mut commands: Commands,
+    mut charge_query: Query<(Entity, &mut KineticCharge, &mut LinearVelocity), With<crate::player::controller::Player>>,
+    target_query: Query<(Entity, &Transform, &Team), With<Health>>,
+    player_tf_query: Query<(&Transform, &Team), With<crate::player::controller::Player>>,
+    mut damage_writer: MessageWriter<DamageEvent>,
+    time: Res<Time>,
+) {
+    let Ok((player_entity, mut charge, mut vel)) = charge_query.single_mut() else { return };
+    let Ok((player_tf, player_team)) = player_tf_query.single() else { return };
+
+    charge.remaining = (charge.remaining - time.delta_secs()).max(0.0);
+
+    // Override velocity with charge direction (8m in 0.4s = 20 u/s)
+    let charge_speed = 20.0_f32;
+    vel.x = charge.direction.x * charge_speed;
+    vel.y = 0.0;
+    vel.z = charge.direction.z * charge_speed;
+
+    // Hit check — deal damage to nearby enemies
+    for (target_entity, target_tf, target_team) in &target_query {
+        if target_team.0 == player_team.0 { continue; }
+        if charge.hit.contains(&target_entity) { continue; }
+        let dist = player_tf.translation.distance(target_tf.translation);
+        if dist <= 1.2 {
+            damage_writer.write(DamageEvent {
+                target: target_entity,
+                amount: charge.damage,
+                source: player_entity,
+            });
+            charge.hit.insert(target_entity);
+        }
+    }
+
+    if charge.remaining <= 0.0 {
+        commands.entity(player_entity).remove::<KineticCharge>();
     }
 }
 
