@@ -10,8 +10,8 @@ use crate::weapons::hitscan::{Weapon, WeaponType};
 const MOVE_SPEED: f32 = 6.0;
 const SPRINT_MULTIPLIER: f32 = 1.6;
 const JUMP_IMPULSE: f32 = 6.0;
-const SPRINT_DURATION: f32 = 3.0;
-const SPRINT_COOLDOWN: f32 = 8.0;
+pub const SPRINT_DURATION: f32 = 3.0;
+pub const SPRINT_COOLDOWN: f32 = 8.0;
 /// Eye height above the capsule origin.
 const EYE_HEIGHT: f32 = 0.6;
 /// How far below the capsule origin to check for ground.

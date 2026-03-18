@@ -14,8 +14,6 @@ use crate::player::controller::Player;
 use crate::weapons::damage::{DamageEvent, Friendly, Health};
 use crate::weapons::hitscan::Weapon;
 
-/// Must match SPRINT_DURATION in player/controller.rs.
-const SPRINT_DURATION_UI: f32 = 3.0;
 
 const BANNED_KEYS: &[KeyCode] = &[
     KeyCode::Escape,
@@ -710,7 +708,7 @@ fn draw_hud(
                     );
                     let p = ui.painter();
                     p.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(150));
-                    let frac = (sprint.stamina / SPRINT_DURATION_UI).clamp(0.0, 1.0);
+                    let frac = (sprint.stamina / crate::player::controller::SPRINT_DURATION).clamp(0.0, 1.0);
                     if frac > 0.0 {
                         p.rect_filled(
                             egui::Rect::from_min_size(
