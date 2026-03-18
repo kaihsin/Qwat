@@ -263,6 +263,7 @@ pub fn use_abilities(
                     };
                     hero.abilities.e.activate();
                     commands.spawn((
+                        GameWorld,
                         BioticField {
                             heal_per_sec: hps,
                             radius,

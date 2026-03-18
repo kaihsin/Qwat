@@ -298,6 +298,7 @@ fn tick_respawning(
         commands
             .entity(entity)
             .remove::<Respawning>()
+            .remove::<crate::heroes::abilities::KineticCharge>()
             .insert(Visibility::Visible)
             .insert(SpawnShield { timer: 3.0 });
     }
