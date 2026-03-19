@@ -11,7 +11,7 @@ use crate::settings::{Binding, KeyBindings};
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
 use crate::heroes::HeroInstance;
-use crate::heroes::abilities::ThermalSight;
+use crate::heroes::abilities::{AimingDownSight, ThermalSight};
 use crate::player::camera::PlayerCamera;
 use crate::player::controller::Player;
 use crate::weapons::damage::{DamageEvent, Friendly, Health};
@@ -221,7 +221,7 @@ fn draw_hud(
     health_query: Query<(Entity, &Health, &GlobalTransform, Has<Friendly>), Without<Player>>,
     spatial_query: SpatialQuery,
     sprint_query: Query<&crate::player::SprintAbility, With<Player>>,
-    thermal_query: Query<(), With<ThermalSight>>,
+    player_state_query: Query<(Has<ThermalSight>, Has<AimingDownSight>), With<Player>>,
     // Game state
     keyboard: Res<ButtonInput<KeyCode>>,
     match_state: Res<MatchState>,
@@ -232,7 +232,9 @@ fn draw_hud(
     let center = ctx.content_rect().center();
     let screen = ctx.content_rect();
     let hero = hero_query.single().ok();
-    let thermal_active = !thermal_query.is_empty();
+    let (thermal_active, ads_active) = player_state_query.single()
+        .map(|(t, a)| (t, a))
+        .unwrap_or((false, false));
     let is_soldier = hero.map(|h| matches!(h.def.kit, crate::heroes::definition::HeroAbilityKit::Soldier { .. })).unwrap_or(false);
     let soldier_ult_active = is_soldier && hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
     let sprint_active = sprint_query.single().map(|s| s.active).unwrap_or(false);
@@ -338,6 +340,59 @@ fn draw_hud(
         thermal_fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.max.x - border, screen.min.y), screen.max), 0.0, cyan);
     }
 
+    // ── Phantom ADS scope overlay ──────────────────────────────────────────
+    if ads_active {
+        let scope_radius = screen.height().min(screen.width()) * 0.32;
+        // Dark vignette outside the scope circle — 4 filled rects approximating the black area
+        let vignette = egui::Color32::from_rgba_unmultiplied(0, 0, 0, 230);
+        // Top
+        overlay.rect_filled(
+            egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, center.y - scope_radius)),
+            0.0, vignette,
+        );
+        // Bottom
+        overlay.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(screen.min.x, center.y + scope_radius), screen.max),
+            0.0, vignette,
+        );
+        // Left
+        overlay.rect_filled(
+            egui::Rect::from_min_max(screen.min, egui::pos2(center.x - scope_radius, screen.max.y)),
+            0.0, vignette,
+        );
+        // Right
+        overlay.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(center.x + scope_radius, screen.min.y), screen.max),
+            0.0, vignette,
+        );
+        // Scope circle edge
+        let scope_painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "scope".into()));
+        scope_painter.circle_stroke(center, scope_radius, egui::Stroke::new(2.0, egui::Color32::from_rgb(180, 180, 180)));
+        // Crosshair lines inside scope
+        let line_color = egui::Color32::from_rgba_unmultiplied(200, 200, 200, 180);
+        let gap = 20.0_f32;
+        // Horizontal
+        scope_painter.line_segment(
+            [egui::pos2(center.x - scope_radius + gap, center.y), egui::pos2(center.x - gap, center.y)],
+            egui::Stroke::new(1.0, line_color),
+        );
+        scope_painter.line_segment(
+            [egui::pos2(center.x + gap, center.y), egui::pos2(center.x + scope_radius - gap, center.y)],
+            egui::Stroke::new(1.0, line_color),
+        );
+        // Vertical
+        scope_painter.line_segment(
+            [egui::pos2(center.x, center.y - scope_radius + gap), egui::pos2(center.x, center.y - gap)],
+            egui::Stroke::new(1.0, line_color),
+        );
+        scope_painter.line_segment(
+            [egui::pos2(center.x, center.y + gap), egui::pos2(center.x, center.y + scope_radius - gap)],
+            egui::Stroke::new(1.0, line_color),
+        );
+        // Center dot
+        scope_painter.circle_filled(center, 2.0, line_color);
+    }
+
     // ── Biotic Field indicator ─────────────────────────────────────────────
     if field_active {
         overlay.text(
@@ -350,40 +405,42 @@ fn draw_hud(
     }
 
     // ── Crosshair ─────────────────────────────────────────────────────────
-    let crosshair_color = if soldier_ult_active {
-        egui::Color32::from_rgb(255, 200, 60)
-    } else {
-        egui::Color32::WHITE
-    };
-
     let fg = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "crosshair".into()));
-    let t = 1.5;
-    let gap = 4.0;
-    let len = if soldier_ult_active { 12.0 } else { 8.0 };
+    if !ads_active {
+        let crosshair_color = if soldier_ult_active {
+            egui::Color32::from_rgb(255, 200, 60)
+        } else {
+            egui::Color32::WHITE
+        };
 
-    if soldier_ult_active {
-        // Targeting-style crosshair with outer ring
-        fg.circle_stroke(center, 14.0, egui::Stroke::new(1.5, crosshair_color));
-        fg.circle_filled(center, 2.0, crosshair_color);
-    }
-    fg.line_segment(
-        [egui::pos2(center.x - gap - len, center.y), egui::pos2(center.x - gap, center.y)],
-        egui::Stroke::new(t, crosshair_color),
-    );
-    fg.line_segment(
-        [egui::pos2(center.x + gap, center.y), egui::pos2(center.x + gap + len, center.y)],
-        egui::Stroke::new(t, crosshair_color),
-    );
-    fg.line_segment(
-        [egui::pos2(center.x, center.y - gap - len), egui::pos2(center.x, center.y - gap)],
-        egui::Stroke::new(t, crosshair_color),
-    );
-    fg.line_segment(
-        [egui::pos2(center.x, center.y + gap), egui::pos2(center.x, center.y + gap + len)],
-        egui::Stroke::new(t, crosshair_color),
-    );
-    if !soldier_ult_active {
-        fg.circle_filled(center, 1.5, crosshair_color);
+        let t = 1.5;
+        let gap = 4.0;
+        let len = if soldier_ult_active { 12.0 } else { 8.0 };
+
+        if soldier_ult_active {
+            // Targeting-style crosshair with outer ring
+            fg.circle_stroke(center, 14.0, egui::Stroke::new(1.5, crosshair_color));
+            fg.circle_filled(center, 2.0, crosshair_color);
+        }
+        fg.line_segment(
+            [egui::pos2(center.x - gap - len, center.y), egui::pos2(center.x - gap, center.y)],
+            egui::Stroke::new(t, crosshair_color),
+        );
+        fg.line_segment(
+            [egui::pos2(center.x + gap, center.y), egui::pos2(center.x + gap + len, center.y)],
+            egui::Stroke::new(t, crosshair_color),
+        );
+        fg.line_segment(
+            [egui::pos2(center.x, center.y - gap - len), egui::pos2(center.x, center.y - gap)],
+            egui::Stroke::new(t, crosshair_color),
+        );
+        fg.line_segment(
+            [egui::pos2(center.x, center.y + gap), egui::pos2(center.x, center.y + gap + len)],
+            egui::Stroke::new(t, crosshair_color),
+        );
+        if !soldier_ult_active {
+            fg.circle_filled(center, 1.5, crosshair_color);
+        }
     }
 
     // ── Hit "×" overlay — flashes once per hit, fades over 0.15 s ────────

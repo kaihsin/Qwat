@@ -174,6 +174,52 @@ pub fn setup_mine_radius_assets(
     });
 }
 
+/// Marker inserted on the player entity while Phantom is aiming down sights.
+#[derive(Component)]
+pub struct AimingDownSight;
+
+const FOV_DEFAULT: f32 = std::f32::consts::FRAC_PI_3; // 60°
+const FOV_ADS:     f32 = 0.38;                          // ~22°
+
+/// Insert/remove AimingDownSight based on Phantom right-click input.
+pub fn tick_phantom_ads(
+    input: Res<crate::player::InputState>,
+    mut commands: Commands,
+    player_query: Query<(Entity, &crate::heroes::instance::HeroInstance, Has<AimingDownSight>, Has<crate::game::Respawning>), With<crate::player::controller::Player>>,
+    mut sprint_query: Query<&mut crate::player::controller::SprintAbility, With<crate::player::controller::Player>>,
+) {
+    let Ok((entity, hero, already_ads, is_respawning)) = player_query.single() else { return };
+    if is_respawning { return; }
+
+    // Only for Phantom
+    let is_phantom = matches!(hero.def.kit, crate::heroes::definition::HeroAbilityKit::Phantom { .. });
+    if !is_phantom { return; }
+
+    if input.fire_secondary && !already_ads {
+        commands.entity(entity).insert(AimingDownSight);
+        // Cancel sprint while ADS
+        if let Ok(mut sprint) = sprint_query.single_mut() {
+            sprint.active = false;
+        }
+    } else if !input.fire_secondary && already_ads {
+        commands.entity(entity).remove::<AimingDownSight>();
+    }
+}
+
+/// Smoothly lerp camera FOV between default and ADS zoom.
+pub fn update_ads_fov(
+    ads_query: Query<Has<AimingDownSight>, With<crate::player::controller::Player>>,
+    mut cam_query: Query<&mut Projection, With<crate::player::camera::PlayerCamera>>,
+    time: Res<Time>,
+) {
+    let Ok(is_ads) = ads_query.single() else { return };
+    let Ok(mut proj) = cam_query.single_mut() else { return };
+    let target_fov = if is_ads { FOV_ADS } else { FOV_DEFAULT };
+    if let Projection::Perspective(ref mut persp) = *proj {
+        persp.fov = persp.fov + (target_fov - persp.fov) * (time.delta_secs() * 12.0).min(1.0);
+    }
+}
+
 /// Added to the player entity while Phantom's Q (Thermal Sight) is active.
 #[derive(Component)]
 pub struct ThermalSight {

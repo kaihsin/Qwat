@@ -298,9 +298,10 @@ pub fn move_player(
         Option<&SprintAbility>,
         Has<Respawning>,
         Has<Sliding>,
+        Has<crate::heroes::abilities::AimingDownSight>,
     )>,
 ) {
-    let Ok((player, grounded, mut velocity, hero_opt, sprint_opt, is_respawning, is_sliding)) =
+    let Ok((player, grounded, mut velocity, hero_opt, sprint_opt, is_respawning, is_sliding, is_ads)) =
         player_query.single_mut()
     else {
         return;
@@ -313,8 +314,12 @@ pub fn move_player(
     }
 
     let base_speed = hero_opt.map(|h| h.def.move_speed).unwrap_or(MOVE_SPEED);
-    let speed = if sprint_opt.map(|s| s.active).unwrap_or(false) {
+    let speed = if is_sliding {
+        base_speed * SPRINT_MULTIPLIER // slide speed handled by tick_slide; this branch won't run
+    } else if sprint_opt.map(|s| s.active).unwrap_or(false) {
         base_speed * SPRINT_MULTIPLIER
+    } else if is_ads {
+        base_speed * 0.5
     } else {
         base_speed
     };
