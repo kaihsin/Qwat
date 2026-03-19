@@ -47,10 +47,6 @@ pub struct SprintAbility {
     pub active: bool,
 }
 
-/// Brief post-slide cooldown to prevent instant re-trigger.
-#[derive(Component)]
-pub struct SlideCD(pub f32);
-
 /// Present on the player while a ground slide is active.
 #[derive(Component)]
 pub struct Sliding {
@@ -196,19 +192,18 @@ pub fn tick_slide(
         Option<&mut Sliding>,
         &mut LinearVelocity,
         Has<Respawning>,
-        Has<SlideCD>,
     ), With<Player>>,
     mut camera_query: Query<&mut Transform, With<PlayerCamera>>,
     vfx_assets: Option<Res<VfxAssets>>,
 ) {
     let Ok((
-        player_entity, player, grounded, sprint, sliding_opt, mut velocity, is_respawning, has_slide_cd,
+        player_entity, player, grounded, sprint, sliding_opt, mut velocity, is_respawning,
     )) = player_query.single_mut() else { return };
 
     if is_respawning { return; }
 
     // ── Start slide ────────────────────────────────────────────────────────
-    if sliding_opt.is_none() && !has_slide_cd && input.slide && sprint.active && grounded.0 {
+    if sliding_opt.is_none() && input.slide && sprint.active && grounded.0 {
         let dir = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();
         let dir = if dir == Vec3::ZERO {
             Quat::from_rotation_y(player.yaw) * Vec3::NEG_Z
@@ -266,23 +261,9 @@ pub fn tick_slide(
         commands.entity(sliding.dust_entity).despawn();
         commands.entity(player_entity)
             .insert(Collider::capsule(0.4, 1.0))
-            .remove::<Sliding>()
-            .insert(SlideCD(0.15));
+            .remove::<Sliding>();
         if let Ok(mut cam_tf) = camera_query.single_mut() {
             cam_tf.translation.y = EYE_HEIGHT;
-        }
-    }
-}
-
-pub fn tick_slide_cd(
-    mut commands: Commands,
-    mut query: Query<(Entity, &mut SlideCD)>,
-    time: Res<Time>,
-) {
-    for (entity, mut cd) in &mut query {
-        cd.0 -= time.delta_secs();
-        if cd.0 <= 0.0 {
-            commands.entity(entity).remove::<SlideCD>();
         }
     }
 }
