@@ -14,7 +14,6 @@ pub struct InputState {
     /// Mouse delta Y — drives camera pitch (vertical look).
     pub pitch_delta: f32,
     pub jump: bool,
-    pub sprint: bool,
     pub fire_primary: bool,
     pub fire_secondary: bool,
     pub fire_reload: bool,
@@ -73,7 +72,6 @@ pub fn gather_input(
     if binding_pressed(&b.right,    &keyboard, &mouse_buttons) { move_dir.x += 1.0; }
     input.move_dir = move_dir.normalize_or_zero();
 
-    input.sprint = binding_pressed(&b.ability_shift, &keyboard, &mouse_buttons);
     if binding_just_pressed(&b.jump, &keyboard, &mouse_buttons) {
         input.jump = true;
     }
