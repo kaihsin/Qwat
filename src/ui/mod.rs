@@ -232,7 +232,7 @@ fn draw_hud(
     let center = ctx.content_rect().center();
     let screen = ctx.content_rect();
     let hero = hero_query.single().ok();
-    let thermal_active = thermal_query.single().is_ok();
+    let thermal_active = !thermal_query.is_empty();
     let soldier_ult_active = !thermal_active && hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
     let sprint_active = sprint_query.single().map(|s| s.active).unwrap_or(false);
     let field_active = hero.map(|h| h.abilities.e.is_active()).unwrap_or(false);
@@ -321,21 +321,20 @@ fn draw_hud(
     // ── Thermal Sight overlay ──────────────────────────────────────────────
     if thermal_active {
         // Dark desaturate dim
-        let bg = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, "thermal_dim".into()));
-        bg.rect_filled(screen, 0.0, egui::Color32::from_rgba_unmultiplied(8, 8, 20, 110));
+        overlay.rect_filled(screen, 0.0, egui::Color32::from_rgba_unmultiplied(8, 8, 20, 110));
 
         // Cyan screen-edge border (4 strips)
         let border = 8.0_f32;
         let cyan = egui::Color32::from_rgba_unmultiplied(0, 200, 220, 200);
-        let fg = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "thermal_border".into()));
+        let thermal_fg = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "thermal_border".into()));
         // Top
-        fg.rect_filled(egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, screen.min.y + border)), 0.0, cyan);
+        thermal_fg.rect_filled(egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, screen.min.y + border)), 0.0, cyan);
         // Bottom
-        fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.min.x, screen.max.y - border), screen.max), 0.0, cyan);
+        thermal_fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.min.x, screen.max.y - border), screen.max), 0.0, cyan);
         // Left
-        fg.rect_filled(egui::Rect::from_min_max(screen.min, egui::pos2(screen.min.x + border, screen.max.y)), 0.0, cyan);
+        thermal_fg.rect_filled(egui::Rect::from_min_max(screen.min, egui::pos2(screen.min.x + border, screen.max.y)), 0.0, cyan);
         // Right
-        fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.max.x - border, screen.min.y), screen.max), 0.0, cyan);
+        thermal_fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.max.x - border, screen.min.y), screen.max), 0.0, cyan);
     }
 
     // ── Biotic Field indicator ─────────────────────────────────────────────
