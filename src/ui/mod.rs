@@ -761,35 +761,6 @@ fn draw_hud(
                 });
             });
 
-        // Sprint stamina bar
-        if let Ok(sprint) = sprint_query.single() {
-            let bar_w = 120.0_f32;
-            let bar_h = 6.0_f32;
-            let bar_x = screen.center().x - bar_w / 2.0;
-            let bar_y = screen.max.y - 22.0;
-            egui::Area::new("sprint_bar".into())
-                .fixed_pos(egui::pos2(bar_x, bar_y))
-                .interactable(false)
-                .show(ctx, |ui| {
-                    let (rect, _) = ui.allocate_exact_size(
-                        egui::vec2(bar_w, bar_h),
-                        egui::Sense::hover(),
-                    );
-                    let p = ui.painter();
-                    p.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(150));
-                    let frac = (sprint.stamina / crate::player::controller::SPRINT_DURATION).clamp(0.0, 1.0);
-                    if frac > 0.0 {
-                        p.rect_filled(
-                            egui::Rect::from_min_size(
-                                rect.min,
-                                egui::vec2(rect.width() * frac, rect.height()),
-                            ),
-                            3.0,
-                            egui::Color32::from_rgb(120, 210, 255),
-                        );
-                    }
-                });
-        }
 
         // Ult charge bar above Q slot
         let q_cx = hud_x + slot_size * 2.0 + gap_between * 2.0 + slot_size / 2.0;
