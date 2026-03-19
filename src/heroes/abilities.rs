@@ -309,6 +309,7 @@ pub fn use_abilities(
     ring_assets: Option<Res<BioticFieldRingAssets>>,
     vfx_assets: Option<Res<crate::vfx::effects::VfxAssets>>,
     mine_radius_assets: Option<Res<MineRadiusAssets>>,
+    expanding_ring_assets: Option<Res<ExpandingRingAssets>>,
 ) {
     let Ok((player_entity, mut hero, is_respawning, thermal_active)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -486,6 +487,26 @@ pub fn use_abilities(
                         kind: crate::vfx::AbilityVfxKind::KineticChargeDash { direction: dir },
                         position: player_translation,
                     });
+                    if let Some(era) = expanding_ring_assets.as_ref() {
+                        commands.spawn((
+                            crate::game::GameWorld,
+                            ExpandingRing {
+                                elapsed: 0.0,
+                                duration: charge_duration,
+                                max_radius: 3.0,
+                            },
+                            Mesh3d(era.mesh.clone()),
+                            MeshMaterial3d(era.material.clone()),
+                            Transform {
+                                translation: Vec3::new(player_translation.x, 0.05, player_translation.z),
+                                ..default()
+                            },
+                            GlobalTransform::default(),
+                            Visibility::Visible,
+                            InheritedVisibility::default(),
+                            ViewVisibility::default(),
+                        ));
+                    }
                 }
             }
         }
@@ -626,8 +647,8 @@ pub fn tick_kinetic_charge(
 
     charge.remaining = (charge.remaining - time.delta_secs()).max(0.0);
 
-    // Override velocity with charge direction (8m in 0.4s = 20 u/s)
-    let charge_speed = 20.0_f32;
+    // Override velocity with charge direction (10m in 0.4s = 25 u/s)
+    let charge_speed = 25.0_f32; // 10 m / 0.4 s
     vel.x = charge.direction.x * charge_speed;
     vel.y = 0.0;
     vel.z = charge.direction.z * charge_speed;
@@ -676,7 +697,7 @@ pub fn setup_charge_indicator_assets(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ChargeIndicatorMaterial>>,
 ) {
-    let mesh = meshes.add(Annulus::new(0.3, 0.5));
+    let mesh = meshes.add(Annulus::new(0.12, 0.20));
     let material = materials.add(ChargeIndicatorMaterial::default());
     commands.insert_resource(ChargeIndicatorAssets { mesh, material });
 }
@@ -694,6 +715,53 @@ pub fn tick_charge_indicator(
     let show = !charging && hero.abilities.ult.is_ready();
     for mut vis in &mut indicator_query {
         *vis = if show { Visibility::Inherited } else { Visibility::Hidden };
+    }
+}
+
+/// Spawned on cast of Kinetic Charge; grows outward over the dash duration.
+#[derive(Component)]
+pub struct ExpandingRing {
+    pub elapsed: f32,
+    pub duration: f32,
+    pub max_radius: f32,
+}
+
+#[derive(Resource)]
+pub struct ExpandingRingAssets {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<StandardMaterial>,
+}
+
+pub fn setup_expanding_ring_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(ExpandingRingAssets {
+        mesh: meshes.add(Annulus::new(0.85, 1.0)),
+        material: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.2, 0.6, 1.0, 0.7),
+            emissive: LinearRgba::new(0.5, 2.0, 5.0, 1.0),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        }),
+    });
+}
+
+pub fn tick_expanding_rings(
+    mut commands: Commands,
+    mut query: Query<(Entity, &mut ExpandingRing, &mut Transform)>,
+    time: Res<Time>,
+) {
+    for (entity, mut ring, mut tf) in &mut query {
+        ring.elapsed += time.delta_secs();
+        let t = (ring.elapsed / ring.duration).min(1.0);
+        let r = ring.max_radius * t;
+        tf.scale = Vec3::new(r, 1.0, r);
+        if ring.elapsed >= ring.duration {
+            commands.entity(entity).despawn();
+        }
     }
 }
 

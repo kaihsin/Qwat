@@ -18,7 +18,7 @@ pub static BREACHER: HeroDefinition = HeroDefinition {
         mine_radius: 1.5,
         mine_max: 2,
         e_cooldown: 10.0,
-        charge_distance: 8.0,
+        charge_distance: 10.0,
         charge_damage: 50.0,
         charge_duration: 0.4,
         charge_cooldown: 8.0,
