@@ -20,7 +20,7 @@ pub struct InputState {
     pub ability_shift: bool,
     pub ability_e: bool,
     pub ability_q: bool,
-    pub glide: bool,
+    pub slide: bool,
 }
 
 /// Reset input state when entering InGame (clears any stale held-key state).
@@ -86,8 +86,8 @@ pub fn gather_input(
     input.fire_secondary = mouse_buttons.pressed(MouseButton::Right); // not rebindable
     input.fire_reload   = binding_just_pressed(&b.reload, &keyboard, &mouse_buttons);
 
-    // Glide
-    input.glide = keyboard.just_pressed(KeyCode::ControlLeft)
+    // Slide
+    input.slide = keyboard.just_pressed(KeyCode::ControlLeft)
         || keyboard.just_pressed(KeyCode::ControlRight);
 
     // Abilities

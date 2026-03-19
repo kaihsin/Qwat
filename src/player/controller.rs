@@ -203,7 +203,7 @@ pub fn tick_slide(
     if is_respawning { return; }
 
     // ── Start slide ────────────────────────────────────────────────────────
-    if sliding_opt.is_none() && input.glide && sprint.active && grounded.0 {
+    if sliding_opt.is_none() && input.slide && sprint.active && grounded.0 {
         let dir = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();
         let dir = if dir == Vec3::ZERO {
             Quat::from_rotation_y(player.yaw) * Vec3::NEG_Z
@@ -237,6 +237,7 @@ pub fn tick_slide(
             direction: dir,
             dust_entity,
         });
+        input.slide = false;
         return;
     }
 

@@ -15,7 +15,6 @@ use crate::AppState;
 pub use input::InputState;
 pub use controller::SprintAbility;
 pub use controller::SelectedHero;
-pub use controller::Sliding;
 
 /// Whether the game intends the cursor to be locked (independent of OS state).
 #[derive(Resource)]
