@@ -233,7 +233,8 @@ fn draw_hud(
     let screen = ctx.content_rect();
     let hero = hero_query.single().ok();
     let thermal_active = !thermal_query.is_empty();
-    let soldier_ult_active = !thermal_active && hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
+    let is_soldier = hero.map(|h| matches!(h.def.kit, crate::heroes::definition::HeroAbilityKit::Soldier { .. })).unwrap_or(false);
+    let soldier_ult_active = is_soldier && hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
     let sprint_active = sprint_query.single().map(|s| s.active).unwrap_or(false);
     let field_active = hero.map(|h| h.abilities.e.is_active()).unwrap_or(false);
 
