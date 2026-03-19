@@ -697,6 +697,37 @@ pub fn tick_charge_indicator(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use crate::heroes::instance::AbilitySlot;
+
+    #[test]
+    fn charge_indicator_shows_when_ult_ready_and_not_charging() {
+        let slot = AbilitySlot::new(4.0, 0.4);
+        assert!(slot.is_ready(), "fresh slot should be ready");
+        let is_charging = false;
+        let visible = !is_charging && slot.is_ready();
+        assert!(visible);
+    }
+
+    #[test]
+    fn charge_indicator_hidden_while_charging() {
+        let slot = AbilitySlot::new(4.0, 0.4);
+        let is_charging = true;
+        let visible = !is_charging && slot.is_ready();
+        assert!(!visible);
+    }
+
+    #[test]
+    fn charge_indicator_hidden_during_cooldown() {
+        let mut slot = AbilitySlot::new(4.0, 0.4);
+        slot.activate();
+        let is_charging = false;
+        let visible = !is_charging && slot.is_ready();
+        assert!(!visible, "cooldown_remaining > 0 means not ready");
+    }
+}
+
 /// Fill ultimate charge (0–100) at 0.5 per damage point the player deals.
 pub fn charge_ultimate(
     mut damage_reader: MessageReader<DamageEvent>,

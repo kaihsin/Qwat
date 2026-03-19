@@ -230,7 +230,7 @@ Mine and decoy VFX children are attached inline as helper function calls within 
 **Files:**
 - Modify: `src/vfx/mod.rs`
 
-- [ ] **Step 1: Add the 3 new variants to `AbilityVfxKind`**
+- [x] **Step 1: Add the 3 new variants to `AbilityVfxKind`**
 
 Open `src/vfx/mod.rs`. The current enum is:
 ```rust
@@ -253,7 +253,7 @@ pub enum AbilityVfxKind {
 }
 ```
 
-- [ ] **Step 2: Add stub match arms in `spawn_vfx` for the 3 new variants**
+- [x] **Step 2: Add stub match arms in `spawn_vfx` for the 3 new variants**
 
 In `spawn_vfx`, the inner match on `AbilityVfxKind` now needs to cover the new variants or the code won't compile. Add stubs that will be filled in by later tasks:
 
@@ -269,7 +269,7 @@ AbilityVfxKind::ThermalSightActivate => {
 }
 ```
 
-- [ ] **Step 3: Compile-check**
+- [x] **Step 3: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -20
@@ -277,7 +277,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -20
 
 Expected: no errors (new variants are unused but that's fine in Rust).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/vfx/mod.rs
@@ -293,7 +293,7 @@ git commit -m "feat(vfx): add MineDetonate, KineticChargeDash, ThermalSightActiv
 
 Add 6 new effect constructor functions and expand `VfxAssets` with their handles.
 
-- [ ] **Step 1: Add 6 new fields to `VfxAssets`**
+- [x] **Step 1: Add 6 new fields to `VfxAssets`**
 
 Replace the struct definition in `src/vfx/effects.rs`:
 ```rust
@@ -314,7 +314,7 @@ pub struct VfxAssets {
 }
 ```
 
-- [ ] **Step 2: Add `biotic_field_mist_effect` function**
+- [x] **Step 2: Add `biotic_field_mist_effect` function**
 
 Add before `setup_vfx_assets`:
 ```rust
@@ -354,7 +354,7 @@ fn biotic_field_mist_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectA
 }
 ```
 
-- [ ] **Step 3: Add `mine_idle_sparks_effect` function**
+- [x] **Step 3: Add `mine_idle_sparks_effect` function**
 
 ```rust
 /// Red sparks drifting from an armed proximity mine (~8/s, looping).
@@ -397,7 +397,7 @@ fn mine_idle_sparks_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAs
 }
 ```
 
-- [ ] **Step 4: Add `mine_explosion_effect` function**
+- [x] **Step 4: Add `mine_explosion_effect` function**
 
 ```rust
 /// Orange explosion burst when a proximity mine detonates (once, 80 particles).
@@ -439,7 +439,7 @@ fn mine_explosion_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsse
 }
 ```
 
-- [ ] **Step 5: Add `charge_trail_effect` function**
+- [x] **Step 5: Add `charge_trail_effect` function**
 
 ```rust
 /// Blue-white speed streak behind the player during Kinetic Charge (once, 40 particles).
@@ -477,7 +477,7 @@ fn charge_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset>
 }
 ```
 
-- [ ] **Step 6: Add `decoy_trail_effect` function**
+- [x] **Step 6: Add `decoy_trail_effect` function**
 
 ```rust
 /// Blue ghost trail following Phantom's decoy (~15/s, looping).
@@ -515,7 +515,7 @@ fn decoy_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> 
 }
 ```
 
-- [ ] **Step 7: Add `thermal_pulse_effect` function**
+- [x] **Step 7: Add `thermal_pulse_effect` function**
 
 ```rust
 /// Cyan radial shockwave when Thermal Sight activates (once, 60 particles).
@@ -553,7 +553,7 @@ fn thermal_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset
 }
 ```
 
-- [ ] **Step 8: Update `setup_vfx_assets` to initialize new fields**
+- [x] **Step 8: Update `setup_vfx_assets` to initialize new fields**
 
 Replace the `setup_vfx_assets` function body:
 ```rust
@@ -577,7 +577,7 @@ pub fn setup_vfx_assets(
 }
 ```
 
-- [ ] **Step 9: Compile-check**
+- [x] **Step 9: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -20
@@ -585,7 +585,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -20
 
 Expected: no errors.
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add src/vfx/effects.rs
@@ -607,7 +607,7 @@ git commit -m "feat(vfx): add 6 hanabi ability effects (biotic_mist, mine_sparks
 
 The biotic field disc entity spawns at the target position. We'll add two children to it: a `BioticFieldRingMaterial` ring and a `biotic_field_mist` particle child. The ring mesh is an `Annulus` at the correct radius; the particle effect is a looping mist emitter.
 
-- [ ] **Step 1: Write `assets/shaders/biotic_field_ring.wgsl`**
+- [x] **Step 1: Write `assets/shaders/biotic_field_ring.wgsl`**
 
 ```wgsl
 #import bevy_pbr::forward_io::VertexOutput
@@ -624,7 +624,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 ```
 
-- [ ] **Step 2: Add `BioticFieldRingMaterial` struct to `src/heroes/abilities.rs`**
+- [x] **Step 2: Add `BioticFieldRingMaterial` struct to `src/heroes/abilities.rs`**
 
 Add after the existing `BioticFieldMaterial` impl block (around line 78):
 ```rust
@@ -650,7 +650,7 @@ pub struct BioticFieldRingAssets {
 }
 ```
 
-- [ ] **Step 3: Add `setup_biotic_field_ring_assets` function**
+- [x] **Step 3: Add `setup_biotic_field_ring_assets` function**
 
 Add after `setup_biotic_field_assets`:
 ```rust
@@ -667,7 +667,7 @@ pub fn setup_biotic_field_ring_assets(
 }
 ```
 
-- [ ] **Step 4: Register `MaterialPlugin` and startup system in `src/heroes/mod.rs`**
+- [x] **Step 4: Register `MaterialPlugin` and startup system in `src/heroes/mod.rs`**
 
 In the `HeroesPlugin::build` method, add:
 ```rust
@@ -682,7 +682,7 @@ setup_biotic_field_ring_assets,
 
 And update the imports at the top of `mod.rs` to include `setup_biotic_field_ring_assets, BioticFieldRingAssets, BioticFieldRingMaterial`.
 
-- [ ] **Step 5: Add new system parameters to `use_abilities`**
+- [x] **Step 5: Add new system parameters to `use_abilities`**
 
 Add these three new parameters to the `use_abilities` function signature:
 ```rust
@@ -693,7 +693,7 @@ vfx_assets: Option<Res<crate::vfx::effects::VfxAssets>>,
 
 Also add `use bevy_hanabi::ParticleEffect;` near the top of `abilities.rs` (alongside existing imports). This is needed for the inline `ParticleEffect::new(...)` child spawns below.
 
-- [ ] **Step 6: Add ring + mist children to the biotic field spawn**
+- [x] **Step 6: Add ring + mist children to the biotic field spawn**
 
 The parent disc has `scale: Vec3::new(radius, 1.0, radius)`. Children inherit this XZ scale, so an `Annulus(0.9, 1.0)` child with `Transform::from_xyz(0.0, 0.01, 0.0)` (scale `Vec3::ONE`) will appear at world radii `0.9*radius` to `1.0*radius` — exactly the heal boundary.
 
@@ -735,7 +735,7 @@ commands
 
 Keep the existing `vfx_writer.write(VfxEvent::AbilityActivate { kind: BioticField { .. }, position: land })` — the existing `biotic_field_glow` particle ring is complementary to the new mist child.
 
-- [ ] **Step 7: Compile-check**
+- [x] **Step 7: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -30
@@ -743,7 +743,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -30
 
 Expected: no errors.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add assets/shaders/biotic_field_ring.wgsl src/heroes/abilities.rs src/heroes/mod.rs
@@ -760,7 +760,7 @@ git commit -m "feat(vfx): biotic field ring shader and mist particle children"
 - Modify: `src/heroes/mod.rs` (register MaterialPlugin)
 - Modify: `src/vfx/mod.rs` (fill in MineDetonate spawn_vfx arm)
 
-- [ ] **Step 1: Write `assets/shaders/mine_radius.wgsl`**
+- [x] **Step 1: Write `assets/shaders/mine_radius.wgsl`**
 
 ```wgsl
 #import bevy_pbr::forward_io::VertexOutput
@@ -776,7 +776,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 ```
 
-- [ ] **Step 2: Add `MineRadiusMaterial` and `MineRadiusAssets` to `src/heroes/abilities.rs`**
+- [x] **Step 2: Add `MineRadiusMaterial` and `MineRadiusAssets` to `src/heroes/abilities.rs`**
 
 Add after `BioticFieldRingMaterial` / `setup_biotic_field_ring_assets`:
 ```rust
@@ -812,13 +812,13 @@ pub fn setup_mine_radius_assets(
 }
 ```
 
-- [ ] **Step 3: Register `MaterialPlugin` and startup system in `src/heroes/mod.rs`**
+- [x] **Step 3: Register `MaterialPlugin` and startup system in `src/heroes/mod.rs`**
 
 Add `MaterialPlugin::<MineRadiusMaterial>::default()` to the plugin registration and `setup_mine_radius_assets` to the Startup systems.
 
 Update imports to include `setup_mine_radius_assets, MineRadiusAssets, MineRadiusMaterial`.
 
-- [ ] **Step 4: Add VFX children to mine spawn in `use_abilities`**
+- [x] **Step 4: Add VFX children to mine spawn in `use_abilities`**
 
 Add `mine_radius_assets: Option<Res<MineRadiusAssets>>` to `use_abilities` params.
 
@@ -870,7 +870,7 @@ commands
     });
 ```
 
-- [ ] **Step 5: Send `MineDetonate` VfxEvent from `tick_proximity_mines`**
+- [x] **Step 5: Send `MineDetonate` VfxEvent from `tick_proximity_mines`**
 
 `tick_proximity_mines` currently has `mut damage_writer: MessageWriter<DamageEvent>`. Add `mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>` as a parameter.
 
@@ -882,7 +882,7 @@ vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
 });
 ```
 
-- [ ] **Step 6: Fill in `MineDetonate` arm in `spawn_vfx` in `src/vfx/mod.rs`**
+- [x] **Step 6: Fill in `MineDetonate` arm in `spawn_vfx` in `src/vfx/mod.rs`**
 
 Replace the stub:
 ```rust
@@ -895,7 +895,7 @@ AbilityVfxKind::MineDetonate => {
 }
 ```
 
-- [ ] **Step 7: Compile-check**
+- [x] **Step 7: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -30
@@ -903,7 +903,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -30
 
 Expected: no errors.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add assets/shaders/mine_radius.wgsl src/heroes/abilities.rs src/heroes/mod.rs src/vfx/mod.rs
@@ -925,7 +925,7 @@ git commit -m "feat(vfx): mine radius danger ring, idle sparks, and explosion bu
 
 The charge indicator is a rectangular ground mesh child of the player entity, visible only while the Kinetic Charge Q is ready. It should appear 4 units forward of the player (center of the 8-unit charge path) at foot level.
 
-- [ ] **Step 1: Write `assets/shaders/charge_indicator.wgsl`**
+- [x] **Step 1: Write `assets/shaders/charge_indicator.wgsl`**
 
 ```wgsl
 #import bevy_pbr::forward_io::VertexOutput
@@ -946,7 +946,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 ```
 
-- [ ] **Step 2: Add `ChargeIndicatorMaterial`, `ChargeIndicatorAssets`, and `ChargeIndicator` marker to `src/heroes/abilities.rs`**
+- [x] **Step 2: Add `ChargeIndicatorMaterial`, `ChargeIndicatorAssets`, and `ChargeIndicator` marker to `src/heroes/abilities.rs`**
 
 Add after the `MineRadiusMaterial` section:
 ```rust
@@ -987,7 +987,7 @@ pub fn setup_charge_indicator_assets(
 pub struct ChargeIndicator;
 ```
 
-- [ ] **Step 3: Write `tick_charge_indicator` system**
+- [x] **Step 3: Write `tick_charge_indicator` system**
 
 Add to `src/heroes/abilities.rs`:
 ```rust
@@ -1006,7 +1006,7 @@ pub fn tick_charge_indicator(
 }
 ```
 
-- [ ] **Step 4: Write a unit test for `tick_charge_indicator` logic**
+- [x] **Step 4: Write a unit test for `tick_charge_indicator` logic**
 
 Add to the `#[cfg(test)]` module at the bottom of `src/heroes/abilities.rs` (create the module if it doesn't exist):
 ```rust
@@ -1046,7 +1046,7 @@ mod tests {
 }
 ```
 
-- [ ] **Step 5: Run tests**
+- [x] **Step 5: Run tests**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo test heroes::abilities::tests 2>&1 | tail -20
@@ -1054,7 +1054,7 @@ cd c:/Users/Kai/Qwat && cargo test heroes::abilities::tests 2>&1 | tail -20
 
 Expected: all 3 tests pass.
 
-- [ ] **Step 6: Register `MaterialPlugin`, startup system, and `tick_charge_indicator` in `src/heroes/mod.rs`**
+- [x] **Step 6: Register `MaterialPlugin`, startup system, and `tick_charge_indicator` in `src/heroes/mod.rs`**
 
 Add `MaterialPlugin::<ChargeIndicatorMaterial>::default()` to the plugin.
 
@@ -1064,7 +1064,7 @@ Add `tick_charge_indicator` to the Update systems. It should be guarded to run o
 
 Update imports to include `setup_charge_indicator_assets, ChargeIndicatorAssets, ChargeIndicatorMaterial, ChargeIndicator, tick_charge_indicator`.
 
-- [ ] **Step 7: Spawn charge indicator child in `spawn_player` (Breacher only)**
+- [x] **Step 7: Spawn charge indicator child in `spawn_player` (Breacher only)**
 
 In `src/player/controller.rs`, add `charge_indicator_assets: Option<Res<crate::heroes::abilities::ChargeIndicatorAssets>>` to `spawn_player`'s parameters.
 
@@ -1092,7 +1092,7 @@ if let crate::heroes::definition::HeroAbilityKit::Breacher { .. } = &def.kit {
 }
 ```
 
-- [ ] **Step 8: Send `KineticChargeDash` VfxEvent from Breacher Q in `use_abilities`**
+- [x] **Step 8: Send `KineticChargeDash` VfxEvent from Breacher Q in `use_abilities`**
 
 In the Breacher Q section of `use_abilities`, after inserting `KineticCharge`, add:
 ```rust
@@ -1102,7 +1102,7 @@ vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
 });
 ```
 
-- [ ] **Step 9: Fill in `KineticChargeDash` arm in `spawn_vfx`**
+- [x] **Step 9: Fill in `KineticChargeDash` arm in `spawn_vfx`**
 
 ```rust
 AbilityVfxKind::KineticChargeDash { .. } => {
@@ -1114,7 +1114,7 @@ AbilityVfxKind::KineticChargeDash { .. } => {
 }
 ```
 
-- [ ] **Step 10: Compile-check and run all tests**
+- [x] **Step 10: Compile-check and run all tests**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo test 2>&1 | tail -30
@@ -1122,7 +1122,7 @@ cd c:/Users/Kai/Qwat && cargo test 2>&1 | tail -30
 
 Expected: all tests pass.
 
-- [ ] **Step 11: Commit**
+- [x] **Step 11: Commit**
 
 ```bash
 git add assets/shaders/charge_indicator.wgsl src/heroes/abilities.rs src/heroes/mod.rs src/player/controller.rs src/vfx/mod.rs
@@ -1142,7 +1142,7 @@ git commit -m "feat(vfx): Kinetic Charge arc indicator shader, charge_trail effe
 
 `DecoyAssets.material` changes type from `Handle<StandardMaterial>` to `Handle<HologramMaterial>`. The decoy spawn in `use_abilities` gains a trail child.
 
-- [ ] **Step 1: Write `assets/shaders/hologram.wgsl`**
+- [x] **Step 1: Write `assets/shaders/hologram.wgsl`**
 
 ```wgsl
 #import bevy_pbr::forward_io::VertexOutput
@@ -1162,7 +1162,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 ```
 
-- [ ] **Step 2: Add `HologramMaterial` to `src/heroes/abilities.rs`**
+- [x] **Step 2: Add `HologramMaterial` to `src/heroes/abilities.rs`**
 
 Replace the existing `DecoyAssets` definition and `setup_decoy_assets` with:
 ```rust
@@ -1197,7 +1197,7 @@ pub fn setup_decoy_assets(
 }
 ```
 
-- [ ] **Step 3: Update the decoy spawn in `use_abilities` to use the new material type**
+- [x] **Step 3: Update the decoy spawn in `use_abilities` to use the new material type**
 
 The current decoy spawn uses `MeshMaterial3d(decoy_assets.material.clone())`. Since `material` is now `Handle<HologramMaterial>`, this is `MeshMaterial3d::<HologramMaterial>`. Rust infers the type from the handle, so no explicit annotation is needed — but confirm the spawn compiles.
 
@@ -1232,7 +1232,7 @@ commands
     });
 ```
 
-- [ ] **Step 4: Register `MaterialPlugin` and update setup in `src/heroes/mod.rs`**
+- [x] **Step 4: Register `MaterialPlugin` and update setup in `src/heroes/mod.rs`**
 
 Add `MaterialPlugin::<HologramMaterial>::default()`.
 
@@ -1240,7 +1240,7 @@ The startup system `setup_decoy_assets` is already registered; its signature now
 
 Update imports to include `HologramMaterial`.
 
-- [ ] **Step 5: Compile-check**
+- [x] **Step 5: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -30
@@ -1248,7 +1248,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -30
 
 Expected: no errors.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add assets/shaders/hologram.wgsl src/heroes/abilities.rs src/heroes/mod.rs
@@ -1263,7 +1263,7 @@ git commit -m "feat(vfx): hologram shader for Phantom decoy + ghost trail partic
 - Modify: `src/heroes/abilities.rs` (send `ThermalSightActivate` VfxEvent + boost thermal emissive)
 - Modify: `src/vfx/mod.rs` (fill in `ThermalSightActivate` arm + enhance `TacticalVisor` arm)
 
-- [ ] **Step 1: Send `ThermalSightActivate` VfxEvent from `use_abilities`**
+- [x] **Step 1: Send `ThermalSightActivate` VfxEvent from `use_abilities`**
 
 In the Phantom Q section of `use_abilities`, after `commands.entity(player_entity).insert(ThermalSight { remaining: thermal_duration })`, add camera position access:
 ```rust
@@ -1275,7 +1275,7 @@ if let Ok(cam_tf) = camera_query.single() {
 }
 ```
 
-- [ ] **Step 2: Fill in `ThermalSightActivate` arm in `spawn_vfx`**
+- [x] **Step 2: Fill in `ThermalSightActivate` arm in `spawn_vfx`**
 
 ```rust
 AbilityVfxKind::ThermalSightActivate => {
@@ -1287,14 +1287,14 @@ AbilityVfxKind::ThermalSightActivate => {
 }
 ```
 
-- [ ] **Step 3: Boost the thermal highlight emissive in `setup_thermal_assets`**
+- [x] **Step 3: Boost the thermal highlight emissive in `setup_thermal_assets`**
 
 In `src/heroes/abilities.rs`, `setup_thermal_assets` currently uses `emissive: LinearRgba::new(0.0, 2.0, 2.0, 1.0)`. Increase to make the highlight pop more prominently:
 ```rust
 emissive: bevy::color::LinearRgba::new(0.0, 5.0, 5.0, 1.0),
 ```
 
-- [ ] **Step 4: Enhance the `TacticalVisor` burst in `spawn_vfx`**
+- [x] **Step 4: Enhance the `TacticalVisor` burst in `spawn_vfx`**
 
 The current handler spawns `tactical_visor_pulse` with a 0.6s despawn. The `tactical_visor_pulse` effect already has `SpawnerSettings::once(50.0)`. To make it more impressive, simply increase the particle count in `effects.rs`:
 
@@ -1312,7 +1312,7 @@ And in `spawn_vfx`, extend the despawn timer from 0.6s to 1.0s:
 crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
 ```
 
-- [ ] **Step 5: Run all tests**
+- [x] **Step 5: Run all tests**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo test 2>&1 | tail -30
@@ -1320,7 +1320,7 @@ cd c:/Users/Kai/Qwat && cargo test 2>&1 | tail -30
 
 Expected: all tests pass.
 
-- [ ] **Step 6: Compile-check**
+- [x] **Step 6: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -20
@@ -1328,7 +1328,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -20
 
 Expected: no errors.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/heroes/abilities.rs src/vfx/mod.rs src/vfx/effects.rs
