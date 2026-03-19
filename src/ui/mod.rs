@@ -327,10 +327,7 @@ fn draw_hud(
     }
 
     // ── Crosshair ─────────────────────────────────────────────────────────
-    let hit_active = hit_marker.timer > 0.0;
-    let crosshair_color = if hit_active {
-        egui::Color32::from_rgb(255, 80, 80)
-    } else if ult_active {
+    let crosshair_color = if ult_active {
         egui::Color32::from_rgb(255, 200, 60)
     } else {
         egui::Color32::WHITE
@@ -364,6 +361,46 @@ fn draw_hud(
     );
     if !ult_active {
         fg.circle_filled(center, 1.5, crosshair_color);
+    }
+
+    // ── Hit "×" overlay — flashes once per hit, fades over 0.15 s ────────
+    if hit_marker.timer > 0.0 {
+        let alpha = (hit_marker.timer / 0.15 * 255.0).clamp(0.0, 255.0) as u8;
+        let x_color = egui::Color32::from_rgba_unmultiplied(255, 80, 80, alpha);
+        let x_gap = 4.0_f32;
+        let x_len = 8.0_f32;
+        // NW ray
+        fg.line_segment(
+            [
+                egui::pos2(center.x - x_gap,         center.y - x_gap),
+                egui::pos2(center.x - x_gap - x_len, center.y - x_gap - x_len),
+            ],
+            egui::Stroke::new(t, x_color),
+        );
+        // SE ray
+        fg.line_segment(
+            [
+                egui::pos2(center.x + x_gap,         center.y + x_gap),
+                egui::pos2(center.x + x_gap + x_len, center.y + x_gap + x_len),
+            ],
+            egui::Stroke::new(t, x_color),
+        );
+        // NE ray
+        fg.line_segment(
+            [
+                egui::pos2(center.x + x_gap,         center.y - x_gap),
+                egui::pos2(center.x + x_gap + x_len, center.y - x_gap - x_len),
+            ],
+            egui::Stroke::new(t, x_color),
+        );
+        // SW ray
+        fg.line_segment(
+            [
+                egui::pos2(center.x - x_gap,         center.y + x_gap),
+                egui::pos2(center.x - x_gap - x_len, center.y + x_gap + x_len),
+            ],
+            egui::Stroke::new(t, x_color),
+        );
     }
 
     // ── Hit direction indicators (red arc at screen edge) ─────────────────
