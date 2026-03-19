@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use avian3d::prelude::*;
 use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
-use bevy::render::render_resource::AsBindGroup;
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
+use bevy::render::render_resource::{AsBindGroup, CompareFunction, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
 
 use bevy_hanabi::ParticleEffect;
@@ -203,12 +204,61 @@ pub fn setup_thermal_assets(
     });
 }
 
+/// Renders on top of all geometry (depth test disabled). Used for X-ray thermal overlay.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone, Default)]
+pub struct ThermalXRayMaterial {}
+
+impl Material for ThermalXRayMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/thermal_xray.wgsl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &bevy_mesh::MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(ds) = descriptor.depth_stencil.as_mut() {
+            ds.depth_compare = CompareFunction::Always;
+            ds.depth_write_enabled = false;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Resource)]
+pub struct ThermalXRayAssets {
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<ThermalXRayMaterial>,
+}
+
+pub fn setup_thermal_xray_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ThermalXRayMaterial>>,
+) {
+    commands.insert_resource(ThermalXRayAssets {
+        // Slightly larger than the bot capsule (0.4 radius, 1.0 height) to avoid z-fighting
+        mesh: meshes.add(Capsule3d::new(0.43, 1.05)),
+        material: materials.add(ThermalXRayMaterial::default()),
+    });
+}
+
+/// Marker for the X-ray overlay child spawned on bots during Thermal Sight.
+#[derive(Component)]
+pub struct ThermalXRayOverlay;
+
 pub fn tick_thermal_sight(
     mut commands: Commands,
     mut player_query: Query<(Entity, &mut ThermalSight), With<crate::player::controller::Player>>,
     mut bot_query: Query<(Entity, &mut MeshMaterial3d<StandardMaterial>), With<crate::ai::bot::BotController>>,
     highlight_query: Query<&ThermalHighlight>,
     assets: Option<Res<ThermalSightAssets>>,
+    xray_assets: Option<Res<ThermalXRayAssets>>,
+    xray_overlay_query: Query<Entity, With<ThermalXRayOverlay>>,
     time: Res<Time>,
 ) {
     let Ok((player_entity, mut sight)) = player_query.single_mut() else { return };
@@ -227,6 +277,20 @@ pub fn tick_thermal_sight(
             let original = mat_handle.0.clone();
             commands.entity(bot_entity).insert(ThermalHighlight { original });
             mat_handle.0 = assets.highlight_material.clone();
+            // Spawn X-ray overlay child
+            if let Some(xa) = xray_assets.as_ref() {
+                let overlay_id = commands.spawn((
+                    ThermalXRayOverlay,
+                    Mesh3d(xa.mesh.clone()),
+                    MeshMaterial3d(xa.material.clone()),
+                    Transform::default(),
+                    GlobalTransform::default(),
+                    Visibility::Inherited,
+                    InheritedVisibility::default(),
+                    ViewVisibility::default(),
+                )).id();
+                commands.entity(bot_entity).add_child(overlay_id);
+            }
         }
         return;
     }
@@ -237,6 +301,10 @@ pub fn tick_thermal_sight(
             mat_handle.0 = highlight.original.clone();
             commands.entity(bot_entity).remove::<ThermalHighlight>();
         }
+    }
+    // Despawn all X-ray overlays
+    for overlay_entity in xray_overlay_query.iter() {
+        commands.entity(overlay_entity).despawn();
     }
     commands.entity(player_entity).remove::<ThermalSight>();
 }

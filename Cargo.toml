@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy = { version = "0.18", features = ["serialize"] }
+bevy_mesh = "0.18"
 avian3d = "0.5"
 bevy_egui = "0.39"
 bevy_hanabi = "0.18"
