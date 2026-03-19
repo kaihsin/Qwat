@@ -565,6 +565,8 @@ pub fn use_abilities(
                                 elapsed: 0.0,
                                 duration: charge_duration,
                                 max_radius: 3.0,
+                                direction: dir,
+                                travel_speed: 18.0,
                             },
                             Mesh3d(era.mesh.clone()),
                             MeshMaterial3d(era.material.clone()),
@@ -795,6 +797,8 @@ pub struct ExpandingRing {
     pub elapsed: f32,
     pub duration: f32,
     pub max_radius: f32,
+    pub direction: Vec3,
+    pub travel_speed: f32,
 }
 
 #[derive(Resource)]
@@ -826,10 +830,14 @@ pub fn tick_expanding_rings(
     time: Res<Time>,
 ) {
     for (entity, mut ring, mut tf) in &mut query {
-        ring.elapsed += time.delta_secs();
+        let dt = time.delta_secs();
+        ring.elapsed += dt;
         let t = (ring.elapsed / ring.duration).min(1.0);
         let r = ring.max_radius * t;
         tf.scale = Vec3::new(r, 1.0, r);
+        // Translate forward, keep y fixed at ground level
+        tf.translation.x += ring.direction.x * ring.travel_speed * dt;
+        tf.translation.z += ring.direction.z * ring.travel_speed * dt;
         if ring.elapsed >= ring.duration {
             commands.entity(entity).despawn();
         }
