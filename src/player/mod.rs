@@ -7,7 +7,7 @@ pub mod controller;
 pub mod input;
 
 use camera::{update_camera_pitch, PlayerCamera};
-use controller::{move_player, tick_slide, tick_sprint, update_grounded, update_player_yaw, Player};
+use controller::{move_player, tick_slide, tick_slide_cd, tick_sprint, update_grounded, update_player_yaw, Player};
 use input::{gather_input, reset_input_state};
 use crate::game::Respawning;
 use crate::AppState;
@@ -40,7 +40,7 @@ impl Plugin for PlayerPlugin {
             // Movement runs on the fixed physics tick
             .add_systems(
                 FixedUpdate,
-                (update_grounded, tick_sprint, tick_slide, move_player)
+                (update_grounded, tick_sprint, tick_slide_cd, tick_slide, move_player)
                     .chain()
                     .before(PhysicsSystems::StepSimulation)
                     .run_if(in_state(AppState::InGame)),

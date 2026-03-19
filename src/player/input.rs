@@ -87,8 +87,8 @@ pub fn gather_input(
     input.fire_reload   = binding_just_pressed(&b.reload, &keyboard, &mouse_buttons);
 
     // Slide
-    input.slide = keyboard.just_pressed(KeyCode::ControlLeft)
-        || keyboard.just_pressed(KeyCode::ControlRight);
+    input.slide = keyboard.pressed(KeyCode::ControlLeft)
+        || keyboard.pressed(KeyCode::ControlRight);
 
     // Abilities
     input.ability_shift = binding_just_pressed(&b.ability_shift, &keyboard, &mouse_buttons);
