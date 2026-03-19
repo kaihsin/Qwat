@@ -12,7 +12,6 @@ use effects::{setup_vfx_assets, VfxAssets};
 #[derive(Message, Clone)]
 pub enum VfxEvent {
     MuzzleFlash { origin: Vec3, direction: Vec3 },
-    HitImpact { position: Vec3 },
     ProjectileTrail { entity: Entity },
     AbilityActivate { kind: AbilityVfxKind, position: Vec3 },
     Death { entity: Entity },
@@ -67,9 +66,6 @@ fn spawn_vfx(
         match event {
             VfxEvent::MuzzleFlash { .. } => {
                 // Disabled — particles appeared as visible squares in first-person view
-            }
-            VfxEvent::HitImpact { .. } => {
-                // Disabled — particles appeared as red squares
             }
             VfxEvent::ProjectileTrail { .. } => {
                 // Disabled — trail effect not desired

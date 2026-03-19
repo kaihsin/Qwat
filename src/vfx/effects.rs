@@ -11,7 +11,6 @@ use bevy_hanabi::Gradient as HanabiGradient;
 #[derive(Resource)]
 pub struct VfxAssets {
     pub muzzle_flash: Handle<EffectAsset>,
-    pub hit_impact: Handle<EffectAsset>,
     pub projectile_trail: Handle<EffectAsset>,
     pub biotic_field_glow: Handle<EffectAsset>,
     pub tactical_visor_pulse: Handle<EffectAsset>,
@@ -62,50 +61,6 @@ fn muzzle_flash_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset>
         .init(init_vel)
         .init(init_lifetime)
         .init(init_size)
-        .render(ColorOverLifetimeModifier::new(gradient));
-
-    effects.add(effect)
-}
-
-/// Red-orange sparks (~30 particles, once, hemisphere scatter).
-fn hit_impact_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
-    let writer = ExprWriter::new();
-
-    // Lifetime: 0.3s
-    let lifetime = writer.lit(0.3_f32).expr();
-    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
-
-    // Spawn on sphere surface to scatter in all directions
-    let center = writer.lit(Vec3::ZERO).expr();
-    let radius = writer.lit(0.05_f32).expr();
-    let init_pos = SetPositionSphereModifier {
-        center,
-        radius,
-        dimension: ShapeDimension::Surface,
-    };
-
-    // Outward velocity
-    let speed = writer.lit(5.0_f32).expr();
-    let init_vel = SetVelocitySphereModifier { center, speed };
-
-    // Gravity-like downward acceleration
-    let accel = writer.lit(Vec3::new(0.0, -4.0, 0.0)).expr();
-    let update_accel = AccelModifier::new(accel);
-
-    let module = writer.finish();
-
-    // Red-orange gradient: bright red-orange -> fade out
-    let gradient = HanabiGradient::linear(
-        Vec4::new(1.0, 0.3, 0.0, 1.0), // red-orange
-        Vec4::new(0.8, 0.1, 0.0, 0.0), // dark red, transparent
-    );
-
-    let effect = EffectAsset::new(1, SpawnerSettings::once(1.0.into()), module)
-        .with_name("hit_impact")
-        .init(init_pos)
-        .init(init_vel)
-        .init(init_lifetime)
-        .update(update_accel)
         .render(ColorOverLifetimeModifier::new(gradient));
 
     effects.add(effect)
@@ -450,7 +405,6 @@ pub fn setup_vfx_assets(
 ) {
     commands.insert_resource(VfxAssets {
         muzzle_flash:         muzzle_flash_effect(&mut effects),
-        hit_impact:           hit_impact_effect(&mut effects),
         projectile_trail:     projectile_trail_effect(&mut effects),
         biotic_field_glow:    biotic_field_glow_effect(&mut effects),
         tactical_visor_pulse: tactical_visor_pulse_effect(&mut effects),
