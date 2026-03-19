@@ -260,6 +260,7 @@ pub struct KineticCharge {
     pub remaining: f32,
     pub direction: Vec3,
     pub damage: f32,
+    pub speed: f32,
     /// Entities already hit this charge (prevents double-damage).
     pub hit: HashSet<Entity>,
 }
@@ -404,13 +405,14 @@ pub fn use_abilities(
 
         HeroAbilityKit::Breacher {
             mine_damage, mine_radius, mine_max,
-            charge_damage, charge_duration, ..
+            charge_damage, charge_duration, charge_distance, ..
         } => {
             let mine_damage    = *mine_damage;
             let mine_radius    = *mine_radius;
             let mine_max       = *mine_max;
             let charge_damage  = *charge_damage;
             let charge_duration = *charge_duration;
+            let charge_distance = *charge_distance;
 
             // E — Proximity Mine
             if input.ability_e && hero.abilities.e.is_ready() {
@@ -481,6 +483,7 @@ pub fn use_abilities(
                         remaining: charge_duration,
                         direction: dir,
                         damage: charge_damage,
+                        speed: charge_distance / charge_duration,
                         hit: HashSet::new(),
                     });
                     vfx_writer.write(crate::vfx::VfxEvent::AbilityActivate {
@@ -499,6 +502,7 @@ pub fn use_abilities(
                             MeshMaterial3d(era.material.clone()),
                             Transform {
                                 translation: Vec3::new(player_translation.x, 0.05, player_translation.z),
+                                scale: Vec3::ZERO,
                                 ..default()
                             },
                             GlobalTransform::default(),
@@ -647,11 +651,10 @@ pub fn tick_kinetic_charge(
 
     charge.remaining = (charge.remaining - time.delta_secs()).max(0.0);
 
-    // Override velocity with charge direction (10m in 0.4s = 25 u/s)
-    let charge_speed = 25.0_f32; // 10 m / 0.4 s
-    vel.x = charge.direction.x * charge_speed;
+    // Use speed derived from charge_distance / charge_duration at cast time
+    vel.x = charge.direction.x * charge.speed;
     vel.y = 0.0;
-    vel.z = charge.direction.z * charge_speed;
+    vel.z = charge.direction.z * charge.speed;
 
     // Hit check — deal damage to nearby enemies
     for (target_entity, target_tf, target_team) in &target_query {
