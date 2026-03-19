@@ -178,6 +178,24 @@ pub fn tick_sprint(
     }
 }
 
+/// Clear sprint and any active slide when the player respawns.
+pub fn reset_movement_on_respawn(
+    mut removed: RemovedComponents<crate::game::Respawning>,
+    mut player_query: Query<(Entity, &mut SprintAbility, Option<&Sliding>), With<Player>>,
+    mut commands: Commands,
+) {
+    for entity in removed.read() {
+        let Ok((player_entity, mut sprint, sliding)) = player_query.get_mut(entity) else { continue };
+        sprint.active = false;
+        if let Some(s) = sliding {
+            commands.entity(s.dust_entity).despawn();
+            commands.entity(player_entity)
+                .insert(Collider::capsule(0.4, 1.0))
+                .remove::<Sliding>();
+        }
+    }
+}
+
 /// Handle ground slide lifecycle: start, tick velocity override, end.
 /// Must run before move_player in the FixedUpdate chain.
 pub fn tick_slide(

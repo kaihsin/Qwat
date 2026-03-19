@@ -7,7 +7,7 @@ pub mod controller;
 pub mod input;
 
 use camera::{update_camera_pitch, PlayerCamera};
-use controller::{move_player, tick_slide, tick_sprint, update_grounded, update_player_yaw, Player};
+use controller::{move_player, reset_movement_on_respawn, tick_slide, tick_sprint, update_grounded, update_player_yaw, Player};
 use input::{gather_input, reset_input_state};
 use crate::game::Respawning;
 use crate::AppState;
@@ -36,7 +36,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(Update, enforce_cursor_state)
             // Yaw and pitch are frame-rate-driven for smooth look
             .add_systems(Update, (update_player_yaw, update_camera_pitch).run_if(in_state(AppState::InGame)))
-            .add_systems(Update, reset_camera_on_respawn.run_if(in_state(AppState::InGame)))
+            .add_systems(Update, (reset_camera_on_respawn, reset_movement_on_respawn).run_if(in_state(AppState::InGame)))
             // Movement runs on the fixed physics tick
             .add_systems(
                 FixedUpdate,
