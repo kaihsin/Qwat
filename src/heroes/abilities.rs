@@ -368,6 +368,20 @@ pub struct ProximityMine {
 #[derive(Component, Default)]
 pub struct ActiveMineCount(pub u32);
 
+/// A proximity mine in flight — animates along a parabolic arc then spawns a ProximityMine on landing.
+#[derive(Component)]
+pub struct FlyingMine {
+    pub start: Vec3,
+    pub target: Vec3,
+    pub elapsed: f32,
+    pub duration: f32,
+    pub arc_height: f32,
+    pub damage: f32,
+    pub radius: f32,
+    pub owner: Entity,
+    pub owner_team: crate::game::TeamSide,
+}
+
 /// Added to the player entity while Breacher's Q (Kinetic Charge) is active.
 #[derive(Component)]
 pub struct KineticCharge {
@@ -528,60 +542,50 @@ pub fn use_abilities(
             let charge_duration = *charge_duration;
             let charge_distance = *charge_distance;
 
-            // E — Proximity Mine
+            // E — Proximity Mine (thrown in look direction with parabolic arc)
             if input.ability_e && hero.abilities.e.is_ready() {
                 let count_ok = mine_count_query.single().map(|c| c.0 < mine_max).unwrap_or(false);
                 if count_ok {
-                    if let (Ok(cam_tf), Some(mine_assets)) = (camera_query.single(), mine_assets.as_ref()) {
-                        let pos = cam_tf.translation() + Vec3::new(0.0, -1.2, 0.0);
+                    if let (Ok(cam_tf), Some(mine_assets_ref)) = (camera_query.single(), mine_assets.as_ref()) {
+                        let cam_pos = cam_tf.translation();
+                        let cam_fwd: Dir3 = cam_tf.forward();
+                        let throw_range = 15.0_f32;
+                        let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+                        let target = if let Some(hit) = spatial_query.cast_ray(cam_pos, cam_fwd, throw_range, true, &filter) {
+                            let p = cam_pos + *cam_fwd * hit.distance;
+                            Vec3::new(p.x, p.y + 0.05, p.z)
+                        } else {
+                            let fwd_flat = Vec3::new(cam_fwd.x, 0.0, cam_fwd.z).normalize_or_zero();
+                            let p = cam_pos + fwd_flat * throw_range;
+                            Vec3::new(p.x, 0.05, p.z)
+                        };
+
                         hero.abilities.e.activate();
                         if let Ok(mut count) = mine_count_query.single_mut() {
                             count.0 += 1;
                         }
-                        let mine_radius_ref = mine_radius_assets.as_ref();
-                        let vfx_assets_ref2 = vfx_assets.as_ref();
-                        commands
-                            .spawn((
-                                GameWorld,
-                                ProximityMine {
-                                    damage: mine_damage,
-                                    radius: mine_radius,
-                                    owner: player_entity,
-                                    owner_team: TeamSide::Blue,
-                                },
-                                Transform::from_translation(pos),
-                                GlobalTransform::default(),
-                                Mesh3d(mine_assets.mesh.clone()),
-                                MeshMaterial3d(mine_assets.material.clone()),
-                                Visibility::Visible,
-                                InheritedVisibility::default(),
-                                ViewVisibility::default(),
-                            ))
-                            .with_children(|parent| {
-                                // Danger ring at mine_radius scale
-                                if let Some(mra) = mine_radius_ref {
-                                    parent.spawn((
-                                        Mesh3d(mra.mesh.clone()),
-                                        MeshMaterial3d(mra.material.clone()),
-                                        Transform {
-                                            scale: Vec3::new(mine_radius, 1.0, mine_radius),
-                                            translation: Vec3::new(0.0, 0.05, 0.0),
-                                            ..default()
-                                        },
-                                        GlobalTransform::default(),
-                                        Visibility::Inherited,
-                                        InheritedVisibility::default(),
-                                        ViewVisibility::default(),
-                                    ));
-                                }
-                                // Idle sparks
-                                if let Some(va) = vfx_assets_ref2 {
-                                    parent.spawn((
-                                        ParticleEffect::new(va.mine_idle_sparks.clone()),
-                                        Transform::default(),
-                                    ));
-                                }
-                            });
+
+                        commands.spawn((
+                            crate::game::GameWorld,
+                            FlyingMine {
+                                start: cam_pos,
+                                target,
+                                elapsed: 0.0,
+                                duration: 0.7,
+                                arc_height: 2.5,
+                                damage: mine_damage,
+                                radius: mine_radius,
+                                owner: player_entity,
+                                owner_team: crate::game::TeamSide::Blue,
+                            },
+                            Mesh3d(mine_assets_ref.mesh.clone()),
+                            MeshMaterial3d(mine_assets_ref.material.clone()),
+                            Transform::from_translation(cam_pos),
+                            GlobalTransform::default(),
+                            Visibility::Visible,
+                            InheritedVisibility::default(),
+                            ViewVisibility::default(),
+                        ));
                     }
                 }
             }
@@ -726,6 +730,77 @@ pub fn tick_proximity_mines(
                 }
                 break; // mine detonated — stop checking targets
             }
+        }
+    }
+}
+
+/// Animate thrown mines along a parabolic arc; spawn a ProximityMine when they land.
+pub fn tick_flying_mines(
+    mut commands: Commands,
+    mut query: Query<(Entity, &mut FlyingMine, &mut Transform)>,
+    mine_assets: Option<Res<MineAssets>>,
+    mine_radius_assets: Option<Res<MineRadiusAssets>>,
+    vfx_assets: Option<Res<crate::vfx::effects::VfxAssets>>,
+    time: Res<Time>,
+) {
+    for (entity, mut mine, mut tf) in &mut query {
+        mine.elapsed += time.delta_secs();
+        let t = (mine.elapsed / mine.duration).min(1.0);
+
+        // Parabolic position: linear XZ lerp + sine arc on Y
+        let lerped = mine.start.lerp(mine.target, t);
+        let arc_y = (t * std::f32::consts::PI).sin() * mine.arc_height;
+        tf.translation = Vec3::new(lerped.x, lerped.y + arc_y, lerped.z);
+
+        if mine.elapsed >= mine.duration {
+            let final_pos = mine.target;
+            let mine_damage = mine.damage;
+            let mine_radius = mine.radius;
+            let mine_owner  = mine.owner;
+            let mine_team   = mine.owner_team;
+
+            if let Some(ma) = mine_assets.as_ref() {
+                let mut spawned = commands.spawn((
+                    crate::game::GameWorld,
+                    ProximityMine {
+                        damage: mine_damage,
+                        radius: mine_radius,
+                        owner: mine_owner,
+                        owner_team: mine_team,
+                    },
+                    Transform::from_translation(final_pos),
+                    GlobalTransform::default(),
+                    Mesh3d(ma.mesh.clone()),
+                    MeshMaterial3d(ma.material.clone()),
+                    Visibility::Visible,
+                    InheritedVisibility::default(),
+                    ViewVisibility::default(),
+                ));
+                spawned.with_children(|parent| {
+                    if let Some(mra) = mine_radius_assets.as_ref() {
+                        parent.spawn((
+                            Mesh3d(mra.mesh.clone()),
+                            MeshMaterial3d(mra.material.clone()),
+                            Transform {
+                                scale: Vec3::new(mine_radius, 1.0, mine_radius),
+                                translation: Vec3::new(0.0, 0.05, 0.0),
+                                ..default()
+                            },
+                            GlobalTransform::default(),
+                            Visibility::Inherited,
+                            InheritedVisibility::default(),
+                            ViewVisibility::default(),
+                        ));
+                    }
+                    if let Some(va) = vfx_assets.as_ref() {
+                        parent.spawn((
+                            ParticleEffect::new(va.mine_idle_sparks.clone()),
+                            Transform::default(),
+                        ));
+                    }
+                });
+            }
+            commands.entity(entity).despawn();
         }
     }
 }
