@@ -389,41 +389,37 @@ fn draw_hud(
     // ── Hit "×" overlay — flashes once per hit, fades over 0.15 s ────────
     if hit_marker.timer > 0.0 {
         let alpha = (hit_marker.timer / 0.15 * 255.0).clamp(0.0, 255.0) as u8;
-        let x_color = egui::Color32::from_rgba_unmultiplied(255, 80, 80, alpha);
+        let x_color = egui::Color32::from_rgba_unmultiplied(255, 60, 60, alpha);
+        let shadow_alpha = (alpha as f32 * 0.5) as u8;
+        let shadow_color = egui::Color32::from_rgba_unmultiplied(0, 0, 0, shadow_alpha);
         let x_gap = 4.0_f32;
-        let x_len = 8.0_f32;
-        // NW ray
-        fg.line_segment(
-            [
-                egui::pos2(center.x - x_gap,         center.y - x_gap),
-                egui::pos2(center.x - x_gap - x_len, center.y - x_gap - x_len),
-            ],
-            egui::Stroke::new(t, x_color),
-        );
-        // SE ray
-        fg.line_segment(
-            [
-                egui::pos2(center.x + x_gap,         center.y + x_gap),
-                egui::pos2(center.x + x_gap + x_len, center.y + x_gap + x_len),
-            ],
-            egui::Stroke::new(t, x_color),
-        );
-        // NE ray
-        fg.line_segment(
-            [
-                egui::pos2(center.x + x_gap,         center.y - x_gap),
-                egui::pos2(center.x + x_gap + x_len, center.y - x_gap - x_len),
-            ],
-            egui::Stroke::new(t, x_color),
-        );
-        // SW ray
-        fg.line_segment(
-            [
-                egui::pos2(center.x - x_gap,         center.y + x_gap),
-                egui::pos2(center.x - x_gap - x_len, center.y + x_gap + x_len),
-            ],
-            egui::Stroke::new(t, x_color),
-        );
+        let x_len = 10.0_f32;
+        let x_t = 3.0_f32;
+        let shadow_offset = 1.5_f32;
+
+        // Helper: draw one diagonal ray in a given direction (dx, dy) with given color/stroke
+        // We draw shadow first, then color on top
+        let rays: [(f32, f32); 4] = [(-1.0, -1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0)];
+        for (dx, dy) in rays {
+            // Shadow pass
+            fg.line_segment(
+                [
+                    egui::pos2(center.x + dx * x_gap + shadow_offset,              center.y + dy * x_gap + shadow_offset),
+                    egui::pos2(center.x + dx * (x_gap + x_len) + shadow_offset,    center.y + dy * (x_gap + x_len) + shadow_offset),
+                ],
+                egui::Stroke::new(x_t, shadow_color),
+            );
+        }
+        for (dx, dy) in rays {
+            // Color pass
+            fg.line_segment(
+                [
+                    egui::pos2(center.x + dx * x_gap,           center.y + dy * x_gap),
+                    egui::pos2(center.x + dx * (x_gap + x_len), center.y + dy * (x_gap + x_len)),
+                ],
+                egui::Stroke::new(x_t, x_color),
+            );
+        }
     }
 
     // ── Hit direction indicators (red arc at screen edge) ─────────────────
