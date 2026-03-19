@@ -8,7 +8,7 @@ use crate::weapons::damage::DamageEvent;
 #[derive(Resource)]
 pub struct ProjectileAssets {
     pub mesh: Handle<Mesh>,
-    /// Player bullet: bright yellow
+    /// Player bullet: muted brown
     pub player_material: Handle<StandardMaterial>,
     /// Bot bullet: bright red-orange
     pub bot_material: Handle<StandardMaterial>,
@@ -20,10 +20,10 @@ pub fn setup_projectile_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(ProjectileAssets {
-        mesh: meshes.add(Sphere::new(0.02)),
+        mesh: meshes.add(Sphere::new(0.01)),
         player_material: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.9, 0.3),
-            emissive: LinearRgba::new(5.0, 3.5, 0.5, 1.0),
+            base_color: Color::srgb(0.55, 0.4, 0.25),
+            emissive: LinearRgba::new(1.2, 0.8, 0.4, 1.0),
             unlit: true,
             ..default()
         }),
