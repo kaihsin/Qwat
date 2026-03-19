@@ -11,6 +11,7 @@ use crate::settings::{Binding, KeyBindings};
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
 use crate::heroes::HeroInstance;
+use crate::heroes::abilities::ThermalSight;
 use crate::player::camera::PlayerCamera;
 use crate::player::controller::Player;
 use crate::weapons::damage::{DamageEvent, Friendly, Health};
@@ -220,6 +221,7 @@ fn draw_hud(
     health_query: Query<(Entity, &Health, &GlobalTransform, Has<Friendly>), Without<Player>>,
     spatial_query: SpatialQuery,
     sprint_query: Query<&crate::player::SprintAbility, With<Player>>,
+    thermal_query: Query<(), With<ThermalSight>>,
     // Game state
     keyboard: Res<ButtonInput<KeyCode>>,
     match_state: Res<MatchState>,
@@ -230,7 +232,8 @@ fn draw_hud(
     let center = ctx.content_rect().center();
     let screen = ctx.content_rect();
     let hero = hero_query.single().ok();
-    let ult_active = hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
+    let thermal_active = thermal_query.single().is_ok();
+    let soldier_ult_active = !thermal_active && hero.map(|h| h.abilities.ult.is_active()).unwrap_or(false);
     let sprint_active = sprint_query.single().map(|s| s.active).unwrap_or(false);
     let field_active = hero.map(|h| h.abilities.e.is_active()).unwrap_or(false);
 
@@ -263,7 +266,7 @@ fn draw_hud(
     }
 
     // ── Tactical Visor overlay ─────────────────────────────────────────────
-    if ult_active {
+    if soldier_ult_active {
         let amber = egui::Color32::from_rgba_premultiplied(255, 180, 30, 60);
         let border = 6.0_f32;
         // Amber screen border (4 thin strips)
@@ -315,6 +318,26 @@ fn draw_hud(
         );
     }
 
+    // ── Thermal Sight overlay ──────────────────────────────────────────────
+    if thermal_active {
+        // Dark desaturate dim
+        let bg = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, "thermal_dim".into()));
+        bg.rect_filled(screen, 0.0, egui::Color32::from_rgba_unmultiplied(8, 8, 20, 110));
+
+        // Cyan screen-edge border (4 strips)
+        let border = 8.0_f32;
+        let cyan = egui::Color32::from_rgba_unmultiplied(0, 200, 220, 200);
+        let fg = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "thermal_border".into()));
+        // Top
+        fg.rect_filled(egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, screen.min.y + border)), 0.0, cyan);
+        // Bottom
+        fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.min.x, screen.max.y - border), screen.max), 0.0, cyan);
+        // Left
+        fg.rect_filled(egui::Rect::from_min_max(screen.min, egui::pos2(screen.min.x + border, screen.max.y)), 0.0, cyan);
+        // Right
+        fg.rect_filled(egui::Rect::from_min_max(egui::pos2(screen.max.x - border, screen.min.y), screen.max), 0.0, cyan);
+    }
+
     // ── Biotic Field indicator ─────────────────────────────────────────────
     if field_active {
         overlay.text(
@@ -327,7 +350,7 @@ fn draw_hud(
     }
 
     // ── Crosshair ─────────────────────────────────────────────────────────
-    let crosshair_color = if ult_active {
+    let crosshair_color = if soldier_ult_active {
         egui::Color32::from_rgb(255, 200, 60)
     } else {
         egui::Color32::WHITE
@@ -336,9 +359,9 @@ fn draw_hud(
     let fg = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, "crosshair".into()));
     let t = 1.5;
     let gap = 4.0;
-    let len = if ult_active { 12.0 } else { 8.0 };
+    let len = if soldier_ult_active { 12.0 } else { 8.0 };
 
-    if ult_active {
+    if soldier_ult_active {
         // Targeting-style crosshair with outer ring
         fg.circle_stroke(center, 14.0, egui::Stroke::new(1.5, crosshair_color));
         fg.circle_filled(center, 2.0, crosshair_color);
@@ -359,7 +382,7 @@ fn draw_hud(
         [egui::pos2(center.x, center.y + gap), egui::pos2(center.x, center.y + gap + len)],
         egui::Stroke::new(t, crosshair_color),
     );
-    if !ult_active {
+    if !soldier_ult_active {
         fg.circle_filled(center, 1.5, crosshair_color);
     }
 
