@@ -1,6 +1,6 @@
 ---
 title: Bullet VFX & Hit Feedback
-status: Planned
+status: Implemented
 ---
 
 # RFC 010 — Bullet VFX & Hit Feedback
@@ -66,7 +66,7 @@ The `if hit_active` branch in the `crosshair_color` computation is removed — t
 
 ## Implementation Plan
 
-> **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Remove broken HitImpact dead code, halve player bullet size, change bullet color to muted brown, and add a fading "×" crosshair overlay that flashes once on each hit.
 
@@ -85,7 +85,7 @@ The `if hit_active` branch in the `crosshair_color` computation is removed — t
 - Modify: `src/vfx/mod.rs:15` and `src/vfx/mod.rs:71-73`
 - Modify: `src/vfx/effects.rs:14` and `src/vfx/effects.rs:71-112` and `src/vfx/effects.rs:453`
 
-- [ ] **Step 1: Remove hit_position and vfx_writer.write in `move_projectiles`**
+- [x] **Step 1: Remove hit_position and vfx_writer.write in `move_projectiles`**
 
 In `src/weapons/projectile.rs`, inside `move_projectiles`, the hit branch currently reads:
 
@@ -103,7 +103,7 @@ Replace with:
         } else {
 ```
 
-- [ ] **Step 2: Remove `vfx_writer` parameter from `move_projectiles`**
+- [x] **Step 2: Remove `vfx_writer` parameter from `move_projectiles`**
 
 `vfx_writer` is only used for the `HitImpact` write — after Step 1 it is unused. Remove it from the function signature and imports:
 
@@ -112,7 +112,7 @@ Remove this line from the function parameters:
     mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
 ```
 
-- [ ] **Step 3: Remove `HitImpact` variant from `VfxEvent` in `src/vfx/mod.rs`**
+- [x] **Step 3: Remove `HitImpact` variant from `VfxEvent` in `src/vfx/mod.rs`**
 
 Current enum:
 ```rust
@@ -135,7 +135,7 @@ pub enum VfxEvent {
 }
 ```
 
-- [ ] **Step 4: Remove the disabled `HitImpact` arm from `spawn_vfx`**
+- [x] **Step 4: Remove the disabled `HitImpact` arm from `spawn_vfx`**
 
 Remove:
 ```rust
@@ -144,14 +144,14 @@ Remove:
             }
 ```
 
-- [ ] **Step 5: Remove `hit_impact` field from `VfxAssets` in `src/vfx/effects.rs`**
+- [x] **Step 5: Remove `hit_impact` field from `VfxAssets` in `src/vfx/effects.rs`**
 
 Remove this line from the struct:
 ```rust
     pub hit_impact: Handle<EffectAsset>,
 ```
 
-- [ ] **Step 6: Remove `hit_impact_effect` constructor function**
+- [x] **Step 6: Remove `hit_impact_effect` constructor function**
 
 Delete the entire function from line 71 to 112:
 ```rust
@@ -161,14 +161,14 @@ fn hit_impact_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
 }
 ```
 
-- [ ] **Step 7: Remove `hit_impact` initialization in `setup_vfx_assets`**
+- [x] **Step 7: Remove `hit_impact` initialization in `setup_vfx_assets`**
 
 Remove this line:
 ```rust
         hit_impact:           hit_impact_effect(&mut effects),
 ```
 
-- [ ] **Step 8: Compile-check**
+- [x] **Step 8: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -10
@@ -176,7 +176,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -10
 
 Expected: no errors.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add src/weapons/projectile.rs src/vfx/mod.rs src/vfx/effects.rs
@@ -192,7 +192,7 @@ git commit -m "refactor(vfx): remove dead HitImpact event, effect, and emit site
 **Files:**
 - Modify: `src/weapons/projectile.rs:23-29`
 
-- [ ] **Step 1: Update player bullet mesh, color, and emissive**
+- [x] **Step 1: Update player bullet mesh, color, and emissive**
 
 In `setup_projectile_assets`, replace the player_material block and mesh:
 
@@ -214,7 +214,7 @@ Also update the doc comment on `player_material`:
 
 Bot bullet (`bot_material`) is unchanged.
 
-- [ ] **Step 2: Compile-check**
+- [x] **Step 2: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -10
@@ -222,7 +222,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -10
 
 Expected: no errors.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src/weapons/projectile.rs
@@ -236,7 +236,7 @@ git commit -m "feat(vfx): halve player bullet size and change color to muted bro
 **Files:**
 - Modify: `src/ui/mod.rs:330-367`
 
-- [ ] **Step 1: Remove the `hit_active` branch from `crosshair_color`**
+- [x] **Step 1: Remove the `hit_active` branch from `crosshair_color`**
 
 Current code at line 330:
 ```rust
@@ -261,7 +261,7 @@ Replace with:
 
 Also remove the now-unused `hit_active` binding — it will be reintroduced inline in Step 2.
 
-- [ ] **Step 2: Add the "×" overlay after the "+" lines**
+- [x] **Step 2: Add the "×" overlay after the "+" lines**
 
 After the closing brace of the `if !ult_active { fg.circle_filled(...) }` block (line 367), add:
 
@@ -307,7 +307,7 @@ After the closing brace of the `if !ult_active { fg.circle_filled(...) }` block 
     }
 ```
 
-- [ ] **Step 3: Compile-check**
+- [x] **Step 3: Compile-check**
 
 ```bash
 cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -10
@@ -315,7 +315,7 @@ cd c:/Users/Kai/Qwat && cargo check 2>&1 | tail -10
 
 Expected: no errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/ui/mod.rs
