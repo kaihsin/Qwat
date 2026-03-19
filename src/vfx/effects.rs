@@ -20,6 +20,7 @@ pub struct VfxAssets {
     pub charge_trail: Handle<EffectAsset>,
     pub decoy_trail: Handle<EffectAsset>,
     pub thermal_pulse: Handle<EffectAsset>,
+    pub dust_slide: Handle<EffectAsset>,
 }
 
 /// Bright yellow-orange burst (~20 particles, once, tight cone).
@@ -399,6 +400,44 @@ fn thermal_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset
     effects.add(effect)
 }
 
+/// Warm tan/grey dust puff (~20/s, looping, low scatter).
+fn dust_slide_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    let lifetime = writer.lit(0.4_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.3_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center, radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    let speed = writer.lit(1.2_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let size = writer.lit(0.05_f32).expr();
+    let init_size = SetAttributeModifier::new(Attribute::SIZE, size);
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.75, 0.65, 0.50, 0.8),
+        Vec4::new(0.55, 0.50, 0.40, 0.0),
+    );
+
+    let effect = EffectAsset::new(64, SpawnerSettings::rate(20.0.into()), module)
+        .with_name("dust_slide")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .init(init_size)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
 pub fn setup_vfx_assets(
     mut commands: Commands,
     mut effects: ResMut<Assets<EffectAsset>>,
@@ -414,5 +453,6 @@ pub fn setup_vfx_assets(
         charge_trail:         charge_trail_effect(&mut effects),
         decoy_trail:          decoy_trail_effect(&mut effects),
         thermal_pulse:        thermal_pulse_effect(&mut effects),
+        dust_slide:           dust_slide_effect(&mut effects),
     });
 }
