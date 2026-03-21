@@ -316,9 +316,8 @@ fn charge_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset>
         dimension: ShapeDimension::Surface,
     };
 
-    let center = writer.lit(Vec3::ZERO).expr();
-    let axis   = writer.lit(Vec3::Y).expr();
-    let speed  = writer.lit(12.0_f32).expr();
+    let axis = writer.lit(Vec3::Y).expr();
+    let speed = writer.lit(12.0_f32).expr();
     let init_vel = SetVelocityCircleModifier { center, axis, speed };
 
     let size = writer.lit(0.04_f32).expr();
