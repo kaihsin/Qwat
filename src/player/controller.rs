@@ -136,6 +136,7 @@ pub fn spawn_player(
                     low_frequency_boost: 0.4,
                     ..default()
                 },
+                crate::player::camera::CameraShake::default(),
             ));
             if let crate::heroes::definition::HeroAbilityKit::Breacher { .. } = def.kit {
                 if let Some(ref ca) = charge_assets {

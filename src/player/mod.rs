@@ -6,7 +6,8 @@ pub mod camera;
 pub mod controller;
 pub mod input;
 
-use camera::{update_camera_pitch, PlayerCamera};
+use camera::{tick_camera_shake, update_camera_pitch, CameraShake, PlayerCamera};
+pub use camera::ShakeEvent;
 use controller::{move_player, reset_movement_on_respawn, tick_slide, tick_sprint, update_grounded, update_player_yaw, Player};
 use input::{gather_input, reset_input_state};
 use crate::game::Respawning;
@@ -25,6 +26,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InputState>()
+            .add_message::<ShakeEvent>()
             .insert_resource(CursorLocked(false))
             .add_systems(Startup, setup_cursor)
             .add_systems(OnEnter(AppState::InGame), (reset_input_state, lock_cursor_on_enter))
@@ -35,7 +37,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(Update, toggle_cursor_lock.run_if(in_state(AppState::InGame)))
             .add_systems(Update, enforce_cursor_state)
             // Yaw and pitch are frame-rate-driven for smooth look
-            .add_systems(Update, (update_player_yaw, update_camera_pitch).run_if(in_state(AppState::InGame)))
+            .add_systems(Update, (update_player_yaw, update_camera_pitch, tick_camera_shake).run_if(in_state(AppState::InGame)))
             .add_systems(Update, (reset_camera_on_respawn, reset_movement_on_respawn).run_if(in_state(AppState::InGame)))
             // Movement runs on the fixed physics tick
             .add_systems(
