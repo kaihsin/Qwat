@@ -1,5 +1,6 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
+use bevy::post_process::bloom::Bloom;
 use bevy_hanabi::ParticleEffect;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
 use crate::vfx::effects::VfxAssets;
@@ -14,7 +15,7 @@ const MOVE_SPEED: f32 = 6.0;
 const SPRINT_MULTIPLIER: f32 = 1.6;
 const JUMP_IMPULSE: f32 = 6.0;
 /// Eye height above the capsule origin.
-const EYE_HEIGHT: f32 = 0.6;
+pub const EYE_HEIGHT: f32 = 0.6;
 /// How far below the capsule origin to check for ground.
 const GROUND_CHECK_DIST: f32 = 0.15;
 const EYE_HEIGHT_SLIDE: f32 = 0.1;
@@ -130,6 +131,11 @@ pub fn spawn_player(
                 Camera3d::default(),
                 PlayerCamera::default(),
                 Transform::from_xyz(0.0, EYE_HEIGHT, 0.0),
+                Bloom {
+                    intensity: 0.25,
+                    low_frequency_boost: 0.4,
+                    ..default()
+                },
             ));
             if let crate::heroes::definition::HeroAbilityKit::Breacher { .. } = def.kit {
                 if let Some(ref ca) = charge_assets {
