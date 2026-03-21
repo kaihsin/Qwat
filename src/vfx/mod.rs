@@ -59,6 +59,7 @@ fn spawn_vfx(
     mut vfx_reader: MessageReader<VfxEvent>,
     assets: Option<Res<VfxAssets>>,
     mut commands: Commands,
+    mut shake_writer: MessageWriter<crate::player::ShakeEvent>,
 ) {
     let Some(assets) = assets else { return };
 
@@ -98,6 +99,7 @@ fn spawn_vfx(
                         crate::game::DespawnAfter(Timer::from_seconds(1.5, TimerMode::Once)),
                         crate::game::GameWorld,
                     ));
+                    shake_writer.write(crate::player::ShakeEvent { magnitude: 0.5 });
                 }
                 AbilityVfxKind::KineticChargeDash { direction } => {
                     let mut transform = Transform::from_translation(*position);

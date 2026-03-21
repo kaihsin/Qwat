@@ -439,6 +439,7 @@ pub fn use_abilities(
     vfx_assets: Option<Res<crate::vfx::effects::VfxAssets>>,
     mine_radius_assets: Option<Res<MineRadiusAssets>>,
     expanding_ring_assets: Option<Res<ExpandingRingAssets>>,
+    mut shake_writer: MessageWriter<crate::player::ShakeEvent>,
 ) {
     let Ok((player_entity, mut hero, is_respawning, thermal_active)) = query.single_mut() else { return };
     if is_respawning { return; }
@@ -608,6 +609,7 @@ pub fn use_abilities(
                         kind: crate::vfx::AbilityVfxKind::KineticChargeDash { direction: dir },
                         position: player_translation,
                     });
+                    shake_writer.write(crate::player::ShakeEvent { magnitude: 0.6 });
                     if let Some(era) = expanding_ring_assets.as_ref() {
                         commands.spawn((
                             crate::game::GameWorld,
@@ -687,6 +689,7 @@ pub fn use_abilities(
                         kind: crate::vfx::AbilityVfxKind::ThermalSightActivate,
                         position: player_translation,
                     });
+                    shake_writer.write(crate::player::ShakeEvent { magnitude: 0.4 });
                 }
             }
         }

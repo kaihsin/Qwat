@@ -185,6 +185,19 @@ pub fn tick_sprint(
     }
 }
 
+/// Writes a ShakeEvent when the local player takes damage.
+pub fn player_damage_shake(
+    mut damage_reader: bevy::ecs::message::MessageReader<crate::weapons::damage::DamageEvent>,
+    mut shake_writer: bevy::ecs::message::MessageWriter<crate::player::camera::ShakeEvent>,
+    player_query: Query<(), With<Player>>,
+) {
+    for event in damage_reader.read() {
+        if player_query.get(event.target).is_ok() {
+            shake_writer.write(crate::player::camera::ShakeEvent { magnitude: 0.3 });
+        }
+    }
+}
+
 /// Clear sprint and any active slide when the player respawns.
 pub fn reset_movement_on_respawn(
     mut removed: RemovedComponents<crate::game::Respawning>,
