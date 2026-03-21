@@ -91,6 +91,11 @@ fn spawn_vfx(
                         Transform::from_translation(*position),
                         crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
                     ));
+                    commands.spawn((
+                        ParticleEffect::new(assets.mine_smoke.clone()),
+                        Transform::from_translation(*position),
+                        crate::game::DespawnAfter(Timer::from_seconds(1.5, TimerMode::Once)),
+                    ));
                 }
                 AbilityVfxKind::KineticChargeDash { direction } => {
                     let mut transform = Transform::from_translation(*position);

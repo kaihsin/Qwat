@@ -17,6 +17,7 @@ pub struct VfxAssets {
     pub biotic_field_mist: Handle<EffectAsset>,
     pub mine_idle_sparks: Handle<EffectAsset>,
     pub mine_explosion: Handle<EffectAsset>,
+    pub mine_smoke: Handle<EffectAsset>,
     pub charge_trail: Handle<EffectAsset>,
     pub decoy_trail: Handle<EffectAsset>,
     pub thermal_pulse: Handle<EffectAsset>,
@@ -260,10 +261,11 @@ fn mine_idle_sparks_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAs
     effects.add(effect)
 }
 
-/// Orange explosion burst when a proximity mine detonates (once, 80 particles).
+/// Bright white-orange core burst when a proximity mine detonates (once, 80 particles).
 fn mine_explosion_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
     let writer = ExprWriter::new();
-    let lifetime = writer.lit(0.6_f32).expr();
+
+    let lifetime = writer.lit(0.35_f32).expr();
     let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
 
     let center = writer.lit(Vec3::ZERO).expr();
@@ -274,17 +276,17 @@ fn mine_explosion_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsse
         dimension: ShapeDimension::Volume,
     };
 
-    let speed = writer.lit(6.0_f32).expr();
+    let speed = writer.lit(9.0_f32).expr();
     let init_vel = SetVelocitySphereModifier { center, speed };
 
-    let accel = writer.lit(Vec3::new(0.0, -5.0, 0.0)).expr();
-    let update_accel = AccelModifier::new(accel);
+    let size = writer.lit(0.06_f32).expr();
+    let init_size = SetAttributeModifier::new(Attribute::SIZE, size);
 
     let module = writer.finish();
 
     let gradient = HanabiGradient::linear(
-        Vec4::new(1.0, 0.7, 0.1, 1.0), // bright orange-yellow
-        Vec4::new(0.8, 0.1, 0.0, 0.0), // dark red, transparent
+        Vec4::new(1.0, 0.85, 0.4, 1.0), // bright white-orange
+        Vec4::new(1.0, 0.3, 0.0, 0.0),  // orange-red, transparent
     );
 
     let effect = EffectAsset::new(256, SpawnerSettings::once(80.0.into()), module)
@@ -292,7 +294,7 @@ fn mine_explosion_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsse
         .init(init_pos)
         .init(init_vel)
         .init(init_lifetime)
-        .update(update_accel)
+        .init(init_size)
         .render(ColorOverLifetimeModifier::new(gradient));
 
     effects.add(effect)
@@ -447,6 +449,45 @@ fn dust_slide_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
     effects.add(effect)
 }
 
+/// Slow grey-tan smoke cloud spawned alongside mine_explosion (once, 40 particles).
+fn mine_smoke_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
+    let writer = ExprWriter::new();
+
+    let lifetime = writer.lit(0.9_f32).expr();
+    let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
+
+    let center = writer.lit(Vec3::ZERO).expr();
+    let radius = writer.lit(0.4_f32).expr();
+    let init_pos = SetPositionSphereModifier {
+        center,
+        radius,
+        dimension: ShapeDimension::Surface,
+    };
+
+    let speed = writer.lit(1.8_f32).expr();
+    let init_vel = SetVelocitySphereModifier { center, speed };
+
+    let size = writer.lit(0.12_f32).expr();
+    let init_size = SetAttributeModifier::new(Attribute::SIZE, size);
+
+    let module = writer.finish();
+
+    let gradient = HanabiGradient::linear(
+        Vec4::new(0.55, 0.50, 0.45, 0.6), // grey-tan, semi-opaque
+        Vec4::new(0.40, 0.38, 0.35, 0.0), // fade out
+    );
+
+    let effect = EffectAsset::new(128, SpawnerSettings::once(40.0.into()), module)
+        .with_name("mine_smoke")
+        .init(init_pos)
+        .init(init_vel)
+        .init(init_lifetime)
+        .init(init_size)
+        .render(ColorOverLifetimeModifier::new(gradient));
+
+    effects.add(effect)
+}
+
 pub fn setup_vfx_assets(
     mut commands: Commands,
     mut effects: ResMut<Assets<EffectAsset>>,
@@ -459,6 +500,7 @@ pub fn setup_vfx_assets(
         biotic_field_mist:    biotic_field_mist_effect(&mut effects),
         mine_idle_sparks:     mine_idle_sparks_effect(&mut effects),
         mine_explosion:       mine_explosion_effect(&mut effects),
+        mine_smoke:           mine_smoke_effect(&mut effects),
         charge_trail:         charge_trail_effect(&mut effects),
         decoy_trail:          decoy_trail_effect(&mut effects),
         thermal_pulse:        thermal_pulse_effect(&mut effects),
