@@ -90,11 +90,13 @@ fn spawn_vfx(
                         ParticleEffect::new(assets.mine_explosion.clone()),
                         Transform::from_translation(*position),
                         crate::game::DespawnAfter(Timer::from_seconds(1.0, TimerMode::Once)),
+                        crate::game::GameWorld,
                     ));
                     commands.spawn((
                         ParticleEffect::new(assets.mine_smoke.clone()),
                         Transform::from_translation(*position),
                         crate::game::DespawnAfter(Timer::from_seconds(1.5, TimerMode::Once)),
+                        crate::game::GameWorld,
                     ));
                 }
                 AbilityVfxKind::KineticChargeDash { direction } => {
