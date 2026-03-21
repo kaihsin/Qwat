@@ -298,27 +298,36 @@ fn mine_explosion_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsse
     effects.add(effect)
 }
 
-/// Blue-white speed streak behind the player during Kinetic Charge (once, 40 particles).
+/// Directional disc burst behind Breacher during Kinetic Charge (once, 40 particles).
+/// SetVelocityCircleModifier fires particles radially outward in the plane perpendicular
+/// to `axis`. The spawned entity is rotated so its Y axis faces the charge direction,
+/// making this a forward-facing ring burst that reads as propulsion exhaust.
 fn charge_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
     let writer = ExprWriter::new();
-    let lifetime = writer.lit(0.35_f32).expr();
+
+    let lifetime = writer.lit(0.2_f32).expr();
     let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
 
     let center = writer.lit(Vec3::ZERO).expr();
-    let radius = writer.lit(0.3_f32).expr();
+    let radius = writer.lit(0.1_f32).expr();
     let init_pos = SetPositionSphereModifier {
         center,
         radius,
-        dimension: ShapeDimension::Volume,
+        dimension: ShapeDimension::Surface,
     };
 
-    let speed = writer.lit(1.0_f32).expr();
-    let init_vel = SetVelocitySphereModifier { center, speed };
+    let center = writer.lit(Vec3::ZERO).expr();
+    let axis   = writer.lit(Vec3::Y).expr();
+    let speed  = writer.lit(12.0_f32).expr();
+    let init_vel = SetVelocityCircleModifier { center, axis, speed };
+
+    let size = writer.lit(0.04_f32).expr();
+    let init_size = SetAttributeModifier::new(Attribute::SIZE, size);
 
     let module = writer.finish();
 
     let gradient = HanabiGradient::linear(
-        Vec4::new(0.8, 0.9, 1.0, 0.9), // near-white with blue tint
+        Vec4::new(0.7, 0.9, 1.0, 1.0), // bright blue-white
         Vec4::new(0.2, 0.5, 1.0, 0.0), // blue, transparent
     );
 
@@ -327,6 +336,7 @@ fn charge_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset>
         .init(init_pos)
         .init(init_vel)
         .init(init_lifetime)
+        .init(init_size)
         .render(ColorOverLifetimeModifier::new(gradient));
 
     effects.add(effect)
