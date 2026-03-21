@@ -377,35 +377,48 @@ fn decoy_trail_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> 
     effects.add(effect)
 }
 
-/// Cyan radial shockwave when Thermal Sight activates (once, 60 particles).
+/// Cyan radial disc shockwave when Thermal Sight activates (once, 100 particles).
+/// Particles spawn on a flat horizontal circle and fire radially outward — reads as
+/// a "vision wave" sweeping the ground plane.
 fn thermal_pulse_effect(effects: &mut Assets<EffectAsset>) -> Handle<EffectAsset> {
     let writer = ExprWriter::new();
-    let lifetime = writer.lit(0.7_f32).expr();
+
+    let lifetime = writer.lit(0.4_f32).expr();
     let init_lifetime = SetAttributeModifier::new(Attribute::LIFETIME, lifetime);
 
+    // Spawn on a flat disc in the XZ plane
     let center = writer.lit(Vec3::ZERO).expr();
-    let radius = writer.lit(2.0_f32).expr();
-    let init_pos = SetPositionSphereModifier {
+    let axis   = writer.lit(Vec3::Y).expr();
+    let radius = writer.lit(0.1_f32).expr();
+    let init_pos = SetPositionCircleModifier {
         center,
+        axis,
         radius,
         dimension: ShapeDimension::Surface,
     };
 
-    let speed = writer.lit(3.5_f32).expr();
-    let init_vel = SetVelocitySphereModifier { center, speed };
+    // Fire radially outward in the XZ plane
+    let origin = writer.lit(Vec3::ZERO).expr();
+    let t_axis = writer.lit(Vec3::Y).expr();
+    let speed  = writer.lit(7.0_f32).expr();
+    let init_vel = SetVelocityTangentModifier { origin, axis: t_axis, speed };
+
+    let size = writer.lit(0.05_f32).expr();
+    let init_size = SetAttributeModifier::new(Attribute::SIZE, size);
 
     let module = writer.finish();
 
     let gradient = HanabiGradient::linear(
-        Vec4::new(0.0, 1.0, 1.0, 1.0), // bright cyan
-        Vec4::new(0.0, 0.6, 0.9, 0.0), // dim teal, transparent
+        Vec4::new(0.0, 0.9, 1.0, 1.0), // bright cyan
+        Vec4::new(0.0, 0.6, 0.9, 0.0), // teal, transparent
     );
 
-    let effect = EffectAsset::new(128, SpawnerSettings::once(60.0.into()), module)
+    let effect = EffectAsset::new(256, SpawnerSettings::once(100.0.into()), module)
         .with_name("thermal_pulse")
         .init(init_pos)
         .init(init_vel)
         .init(init_lifetime)
+        .init(init_size)
         .render(ColorOverLifetimeModifier::new(gradient));
 
     effects.add(effect)
