@@ -7,7 +7,7 @@ use crate::vfx::effects::VfxAssets;
 use crate::heroes::abilities::{ActiveMineCount, ChargeIndicator, ChargeIndicatorAssets};
 use crate::heroes::definition::HeroDefinition;
 use crate::heroes::instance::HeroInstance;
-use crate::player::{camera::PlayerCamera, input::InputState};
+use crate::player::{camera::{CameraShake, PlayerCamera}, input::InputState};
 use crate::weapons::damage::Health;
 use crate::weapons::hitscan::{Weapon, WeaponType};
 
@@ -136,7 +136,7 @@ pub fn spawn_player(
                     low_frequency_boost: 0.4,
                     ..default()
                 },
-                crate::player::camera::CameraShake::default(),
+                CameraShake::default(),
             ));
             if let crate::heroes::definition::HeroAbilityKit::Breacher { .. } = def.kit {
                 if let Some(ref ca) = charge_assets {
