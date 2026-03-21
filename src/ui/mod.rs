@@ -134,6 +134,10 @@ fn spawn_ui_camera(mut commands: Commands) {
             clear_color: ClearColorConfig::Custom(Color::BLACK),
             ..default()
         },
+        // Hdr here pre-initialises the HDR render pipeline at startup, before the player
+        // camera with Bloom is spawned on InGame entry. Without this, the first HDR camera
+        // added mid-game triggers a wgpu device error that cascades across all uniform buffers.
+        bevy::render::view::Hdr,
         RenderLayers::layer(15),
         EguiContext::default(),
         PrimaryEguiContext,
