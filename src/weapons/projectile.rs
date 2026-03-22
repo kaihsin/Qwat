@@ -119,8 +119,6 @@ pub fn move_projectiles(
 #[cfg(test)]
 mod tests {
     use super::HEADSHOT_MULTIPLIER;
-    #[allow(unused_imports)]
-    use crate::weapons::damage::HeadZone;
 
     #[test]
     fn headshot_multiplier_constant_is_correct() {
