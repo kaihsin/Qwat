@@ -8,6 +8,7 @@ pub struct DamageEvent {
     pub target: Entity,
     pub amount: f32,
     pub source: Entity,
+    pub is_headshot: bool,
 }
 
 /// Sent when an entity's HP reaches zero.

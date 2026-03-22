@@ -91,6 +91,7 @@ pub fn move_projectiles(
                     target: hit.entity,
                     amount: projectile.damage,
                     source: projectile.source,
+                    is_headshot: false,
                 });
             }
             commands.entity(entity).despawn();

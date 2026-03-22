@@ -716,6 +716,7 @@ pub fn tick_proximity_mines(
                     target: target_entity,
                     amount: mine.damage,
                     source: mine.owner,
+                    is_headshot: false,
                 });
                 commands.entity(mine_entity).despawn_related::<Children>();
                 commands.entity(mine_entity).despawn();
@@ -860,6 +861,7 @@ pub fn tick_kinetic_charge(
                 target: target_entity,
                 amount: charge.damage,
                 source: player_entity,
+                is_headshot: false,
             });
             charge.hit.insert(target_entity);
         }
