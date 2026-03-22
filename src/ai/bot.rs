@@ -4,7 +4,7 @@ use bevy::ecs::message::MessageWriter;
 
 use crate::game::{DisplayName, GameWorld, Respawning, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
-use crate::weapons::damage::Health;
+use crate::weapons::damage::{Health, HeadZone};
 use crate::weapons::hitscan::{Weapon, WeaponType};
 
 const BOT_SPEED: f32 = 4.5;
@@ -85,6 +85,12 @@ pub fn spawn_bots(
                         reloading: false,
                     },
                 ),
+            ))
+            .with_child((
+                Collider::sphere(0.25),
+                Transform::from_xyz(0.0, 0.9, 0.0),
+                HeadZone,
+                GameWorld,
             ));
     }
 }
@@ -237,5 +243,19 @@ pub fn bot_attack(
 
         weapon.ammo -= 1;
         weapon.fire_timer = 1.0 / weapon.fire_rate;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::weapons::damage::HeadZone;
+    use crate::game::GameWorld;
+
+    #[test]
+    fn head_zone_component_is_defined() {
+        // Compile-time proof that HeadZone is importable and is a Component.
+        fn _assert_component<T: bevy::prelude::Component>() {}
+        _assert_component::<HeadZone>();
+        _assert_component::<GameWorld>();
     }
 }

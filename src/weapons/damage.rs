@@ -28,6 +28,11 @@ pub struct SpawnShield {
     pub timer: f32,
 }
 
+/// Marker for the head hitbox child entity on characters.
+/// No Health, no mesh — purely a physics trigger for headshot classification.
+#[derive(Component)]
+pub struct HeadZone;
+
 /// Health component on all damageable entities.
 #[derive(Component)]
 pub struct Health {
