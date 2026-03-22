@@ -53,7 +53,7 @@ pub fn move_projectiles(
     mut projectile_query: Query<(Entity, &mut Projectile, &mut Transform)>,
     spatial_query: SpatialQuery,
     has_health: Query<(), With<crate::weapons::damage::Health>>,
-    head_zones: Query<&ChildOf, With<crate::weapons::damage::HeadZone>>,
+    head_zones: Query<(Entity, &ChildOf), With<crate::weapons::damage::HeadZone>>,
     time: Res<Time>,
     mut damage_writer: MessageWriter<DamageEvent>,
 ) {
@@ -75,7 +75,17 @@ pub fn move_projectiles(
         }
 
         let direction = Dir3::new(movement.normalize()).unwrap_or(Dir3::NEG_Z);
-        let filter = SpatialQueryFilter::from_excluded_entities([projectile.source, entity]);
+
+        // Also exclude the source entity's own HeadZone child collider.
+        // Child colliders are independent physics entities in avian3d and are NOT
+        // automatically excluded by filtering on the parent entity alone.
+        let source_hz = head_zones.iter()
+            .find(|(_, child_of)| child_of.parent() == projectile.source)
+            .map(|(e, _)| e);
+        let filter = match source_hz {
+            Some(hz) => SpatialQueryFilter::from_excluded_entities([projectile.source, entity, hz]),
+            None     => SpatialQueryFilter::from_excluded_entities([projectile.source, entity]),
+        };
 
         if let Some(hit) = spatial_query.cast_shape(
             &Collider::sphere(0.08),
@@ -88,7 +98,7 @@ pub fn move_projectiles(
             },
             &filter,
         ) {
-            if let Ok(child_of) = head_zones.get(hit.entity) {
+            if let Ok((_, child_of)) = head_zones.get(hit.entity) {
                 // Hit the head zone child — resolve to parent, apply multiplier
                 damage_writer.write(DamageEvent {
                     target: child_of.parent(),
