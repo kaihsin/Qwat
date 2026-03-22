@@ -34,13 +34,18 @@ pub struct VfxPlugin;
 impl Plugin for VfxPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<VfxEvent>()
+            .init_resource::<damage_numbers::DmgAccumulator>()
             .add_systems(Startup, setup_vfx_assets)
+            .add_systems(OnEnter(crate::AppState::InGame), damage_numbers::reset_dmg_accumulator)
             .add_systems(
                 Update,
                 (
                     death_to_vfx,
                     spawn_vfx.after(death_to_vfx),
                     ragdoll::handle_ragdoll.after(death_to_vfx),
+                    damage_numbers::accumulate_damage,
+                    damage_numbers::tick_damage_numbers
+                        .after(damage_numbers::accumulate_damage),
                 )
                 .run_if(in_state(AppState::InGame)),
             );

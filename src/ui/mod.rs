@@ -115,6 +115,7 @@ impl Plugin for UiPlugin {
             .add_systems(OnEnter(AppState::InGame), ui_camera_enter_ingame)
             .add_systems(Update, (tick_hit_marker, tick_hit_indicators).run_if(in_state(AppState::InGame)))
             .add_systems(EguiPrimaryContextPass, draw_hud.run_if(in_state(AppState::InGame)))
+            .add_systems(EguiPrimaryContextPass, crate::vfx::damage_numbers::draw_damage_numbers.run_if(in_state(AppState::InGame)))
             .add_systems(EguiPrimaryContextPass, draw_hero_select.run_if(in_state(AppState::HeroSelect)))
             .add_systems(EguiPrimaryContextPass, draw_main_menu.run_if(in_state(AppState::MainMenu)))
             .add_systems(EguiPrimaryContextPass, draw_pause_menu.run_if(in_state(AppState::Paused)))
