@@ -4,6 +4,8 @@ use bevy::prelude::*;
 
 use crate::weapons::damage::DamageEvent;
 
+const HEADSHOT_MULTIPLIER: f32 = 1.5;
+
 /// Pre-built mesh + materials for projectiles — created once at startup.
 #[derive(Resource)]
 pub struct ProjectileAssets {
@@ -51,6 +53,7 @@ pub fn move_projectiles(
     mut projectile_query: Query<(Entity, &mut Projectile, &mut Transform)>,
     spatial_query: SpatialQuery,
     has_health: Query<(), With<crate::weapons::damage::Health>>,
+    head_zones: Query<&ChildOf, With<crate::weapons::damage::HeadZone>>,
     time: Res<Time>,
     mut damage_writer: MessageWriter<DamageEvent>,
 ) {
@@ -85,18 +88,43 @@ pub fn move_projectiles(
             },
             &filter,
         ) {
-            // Only deal damage (and trigger hit marker) if the target can take damage
-            if has_health.contains(hit.entity) {
+            if let Ok(child_of) = head_zones.get(hit.entity) {
+                // Hit the head zone child — resolve to parent, apply multiplier
+                damage_writer.write(DamageEvent {
+                    target: child_of.parent(),
+                    amount: projectile.damage * HEADSHOT_MULTIPLIER,
+                    source: projectile.source,
+                    is_headshot: true,
+                });
+                commands.entity(entity).despawn();
+            } else if has_health.contains(hit.entity) {
+                // Hit body directly
                 damage_writer.write(DamageEvent {
                     target: hit.entity,
                     amount: projectile.damage,
                     source: projectile.source,
                     is_headshot: false,
                 });
+                commands.entity(entity).despawn();
+            } else {
+                // Geometry hit — no damage, just despawn
+                commands.entity(entity).despawn();
             }
-            commands.entity(entity).despawn();
         } else {
             transform.translation += movement;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HEADSHOT_MULTIPLIER;
+    #[allow(unused_imports)]
+    use crate::weapons::damage::HeadZone;
+
+    #[test]
+    fn headshot_multiplier_constant_is_correct() {
+        // 1.5× headshot multiplier — spec requirement
+        assert!((HEADSHOT_MULTIPLIER - 1.5).abs() < f32::EPSILON);
     }
 }
