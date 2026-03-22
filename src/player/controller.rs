@@ -8,7 +8,7 @@ use crate::heroes::abilities::{ActiveMineCount, ChargeIndicator, ChargeIndicator
 use crate::heroes::definition::HeroDefinition;
 use crate::heroes::instance::HeroInstance;
 use crate::player::{camera::{CameraShake, PlayerCamera}, input::InputState};
-use crate::weapons::damage::Health;
+use crate::weapons::damage::{Health, HeadZone};
 use crate::weapons::hitscan::{Weapon, WeaponType};
 
 const MOVE_SPEED: f32 = 6.0;
@@ -152,7 +152,13 @@ pub fn spawn_player(
                     ));
                 }
             }
-        });
+        })
+        .with_child((
+            Collider::sphere(0.25),
+            Transform::from_xyz(0.0, 0.9, 0.0),
+            HeadZone,
+            GameWorld,
+        ));
 }
 
 /// Apply yaw from mouse input to the player body each frame.

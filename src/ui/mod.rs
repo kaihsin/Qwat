@@ -71,6 +71,7 @@ pub struct UiPlugin;
 #[derive(Resource, Default)]
 pub struct HitMarker {
     pub timer: f32,
+    pub is_headshot: bool,
 }
 
 pub struct HitIndicatorEntry {
@@ -174,6 +175,7 @@ fn tick_hit_marker(
     for event in damage_reader.read() {
         if event.source == player_entity {
             hit_marker.timer = 0.15;
+            hit_marker.is_headshot = event.is_headshot;
         }
     }
 }
@@ -450,7 +452,11 @@ fn draw_hud(
     // ── Hit "×" overlay — flashes once per hit, fades over 0.15 s ────────
     if hit_marker.timer > 0.0 {
         let alpha = (hit_marker.timer / 0.15 * 255.0).clamp(0.0, 255.0) as u8;
-        let x_color = egui::Color32::from_rgba_unmultiplied(255, 60, 60, alpha);
+        let x_color = if hit_marker.is_headshot {
+            egui::Color32::from_rgba_unmultiplied(255, 215, 0, alpha)  // gold for headshot
+        } else {
+            egui::Color32::from_rgba_unmultiplied(255, 60, 60, alpha)  // red for body hit
+        };
         let shadow_alpha = (alpha as f32 * 0.5) as u8;
         let shadow_color = egui::Color32::from_rgba_unmultiplied(0, 0, 0, shadow_alpha);
         let x_gap = 4.0_f32;
