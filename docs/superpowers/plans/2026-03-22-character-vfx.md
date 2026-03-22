@@ -948,7 +948,7 @@ After Task 2, the bot spawn inside the `for` loop ends with:
             Transform::from_xyz(0.0, 0.9, 0.0),
             HeadZone,
             GameWorld,
-        ));   // ← this semicolon terminates the statement
+        ));   // ← the semicolon after .with_child(...) terminates the spawn chain; replace this with .id()
 ```
 
 Replace that final `));` with `)).id();` and capture the result, then add model attachment:
