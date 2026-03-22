@@ -2,6 +2,14 @@ use bevy::prelude::*;
 use crate::map::palette::SciFiPalette;
 use crate::map::builders::{spawn_wall, spawn_floor, spawn_trim_strip, spawn_staircase, Axis};
 
+const FLOOR1_WALL_H: f32 = 3.0;
+const FLOOR2_WALL_H: f32 = 2.6;
+const PARAPET_H: f32 = 1.0;
+const F1_WALL_CY: f32 = FLOOR1_WALL_H / 2.0;                           // 1.5
+const F2_SLAB_Y: f32 = FLOOR1_WALL_H;                                   // 3.0
+const F2_WALL_CY: f32 = F2_SLAB_Y + FLOOR2_WALL_H / 2.0;              // 4.3
+const PARAPET_CY: f32 = F2_SLAB_Y + FLOOR2_WALL_H + PARAPET_H / 2.0;  // 6.1
+
 pub fn spawn_outer_lane(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
@@ -21,47 +29,47 @@ pub fn spawn_outer_lane(
     // Left wall (outer X side, full 8m depth, solid)
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center - 3.0, 1.5, side * 20.0),
-        Vec3::new(0.4, 3.0, 8.0),
+        Vec3::new(x_center - 3.0, F1_WALL_CY, side * 20.0),
+        Vec3::new(0.4, FLOOR1_WALL_H, 8.0),
     );
 
     // Right wall (inner X side, full 8m depth, solid)
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center + 3.0, 1.5, side * 20.0),
-        Vec3::new(0.4, 3.0, 8.0),
+        Vec3::new(x_center + 3.0, F1_WALL_CY, side * 20.0),
+        Vec3::new(0.4, FLOOR1_WALL_H, 8.0),
     );
 
     // Front face (toward map center, Z = side*16): two 1.5m segments leaving 3m arch gap
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center - 2.25, 1.5, side * 16.0),
-        Vec3::new(1.5, 3.0, 0.4),
+        Vec3::new(x_center - 2.25, F1_WALL_CY, side * 16.0),
+        Vec3::new(1.5, FLOOR1_WALL_H, 0.4),
     );
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center + 2.25, 1.5, side * 16.0),
-        Vec3::new(1.5, 3.0, 0.4),
+        Vec3::new(x_center + 2.25, F1_WALL_CY, side * 16.0),
+        Vec3::new(1.5, FLOOR1_WALL_H, 0.4),
     );
 
     // Back face (away from map center, Z = side*24): two 1.5m segments leaving 3m arch gap
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center - 2.25, 1.5, side * 24.0),
-        Vec3::new(1.5, 3.0, 0.4),
+        Vec3::new(x_center - 2.25, F1_WALL_CY, side * 24.0),
+        Vec3::new(1.5, FLOOR1_WALL_H, 0.4),
     );
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center + 2.25, 1.5, side * 24.0),
-        Vec3::new(1.5, 3.0, 0.4),
+        Vec3::new(x_center + 2.25, F1_WALL_CY, side * 24.0),
+        Vec3::new(1.5, FLOOR1_WALL_H, 0.4),
     );
 
     // ── Floor 2 ──────────────────────────────────────────────────────────────
 
     // Floor 2 slab (top surface ~Y=3.2 with the Plane3d mesh)
     spawn_floor(
-        commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center, 3.0, side * 20.0),
+        commands, meshes, palette.floor.clone(),
+        Vec3::new(x_center, F2_SLAB_Y, side * 20.0),
         6.0, 8.0,
     );
 
@@ -69,72 +77,72 @@ pub fn spawn_outer_lane(
     // Back
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center, 4.3, side * 24.0),
-        Vec3::new(6.0, 2.6, 0.4),
+        Vec3::new(x_center, F2_WALL_CY, side * 24.0),
+        Vec3::new(6.0, FLOOR2_WALL_H, 0.4),
     );
     // Front
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center, 4.3, side * 16.0),
-        Vec3::new(6.0, 2.6, 0.4),
+        Vec3::new(x_center, F2_WALL_CY, side * 16.0),
+        Vec3::new(6.0, FLOOR2_WALL_H, 0.4),
     );
     // Left
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center - 3.0, 4.3, side * 20.0),
-        Vec3::new(0.4, 2.6, 8.0),
+        Vec3::new(x_center - 3.0, F2_WALL_CY, side * 20.0),
+        Vec3::new(0.4, FLOOR2_WALL_H, 8.0),
     );
     // Right
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center + 3.0, 4.3, side * 20.0),
-        Vec3::new(0.4, 2.6, 8.0),
+        Vec3::new(x_center + 3.0, F2_WALL_CY, side * 20.0),
+        Vec3::new(0.4, FLOOR2_WALL_H, 8.0),
     );
 
     // ── Roof parapet ─────────────────────────────────────────────────────────
     // Top of floor2 walls = 3.0 + 2.6 = 5.6; parapet 1m tall → center Y = 6.1
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center, 6.1, side * 24.0),
-        Vec3::new(6.0, 1.0, 0.2),
+        Vec3::new(x_center, PARAPET_CY, side * 24.0),
+        Vec3::new(6.0, PARAPET_H, 0.2),
     );
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center, 6.1, side * 16.0),
-        Vec3::new(6.0, 1.0, 0.2),
+        Vec3::new(x_center, PARAPET_CY, side * 16.0),
+        Vec3::new(6.0, PARAPET_H, 0.2),
     );
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center - 3.0, 6.1, side * 20.0),
-        Vec3::new(0.2, 1.0, 8.0),
+        Vec3::new(x_center - 3.0, PARAPET_CY, side * 20.0),
+        Vec3::new(0.2, PARAPET_H, 8.0),
     );
     spawn_wall(
         commands, meshes, palette.wall.clone(),
-        Vec3::new(x_center + 3.0, 6.1, side * 20.0),
-        Vec3::new(0.2, 1.0, 8.0),
+        Vec3::new(x_center + 3.0, PARAPET_CY, side * 20.0),
+        Vec3::new(0.2, PARAPET_H, 8.0),
     );
 
     // ── Emissive trim strips ──────────────────────────────────────────────────
-    // Front face at Y=1.5 and Y=3.0
+    // Front face at Y=F1_WALL_CY and Y=F2_SLAB_Y
     spawn_trim_strip(
         commands, meshes, palette.trim.clone(),
-        Vec3::new(x_center, 1.5, side * 16.0),
+        Vec3::new(x_center, F1_WALL_CY, side * 16.0),
         6.0, Axis::X,
     );
     spawn_trim_strip(
         commands, meshes, palette.trim.clone(),
-        Vec3::new(x_center, 3.0, side * 16.0),
+        Vec3::new(x_center, F2_SLAB_Y, side * 16.0),
         6.0, Axis::X,
     );
-    // Back face at Y=1.5 and Y=3.0
+    // Back face at Y=F1_WALL_CY and Y=F2_SLAB_Y
     spawn_trim_strip(
         commands, meshes, palette.trim.clone(),
-        Vec3::new(x_center, 1.5, side * 24.0),
+        Vec3::new(x_center, F1_WALL_CY, side * 24.0),
         6.0, Axis::X,
     );
     spawn_trim_strip(
         commands, meshes, palette.trim.clone(),
-        Vec3::new(x_center, 3.0, side * 24.0),
+        Vec3::new(x_center, F2_SLAB_Y, side * 24.0),
         6.0, Axis::X,
     );
 
@@ -145,6 +153,8 @@ pub fn spawn_outer_lane(
     // Staircase on inner-facing wall (facing the transition alley)
     // For x_center > 0: inner wall at x_center - 3.0 (toward map center)
     // Staircase base is 6m further inward (10 steps × 0.6m run = 6m), climbing outward toward the building
+    // 3.0 = half building width (inner wall edge), 6.0 = staircase run (10 steps × 0.6m)
+    // Staircase base is 6m outside the inner-facing wall, climbing toward the building
     let stair_offset = if x_center > 0.0 { -9.0_f32 } else { 9.0_f32 };
     let stair_climb  = if x_center > 0.0 { Vec3::X } else { Vec3::NEG_X };
     let stair_base   = Vec3::new(x_center + stair_offset, 0.0, side * 20.0);
@@ -197,7 +207,41 @@ mod tests {
             .query::<&GameWorld>()
             .iter(app.world())
             .count();
-        assert!(count > 10, "expected >10 entities, got {count}");
+        assert_eq!(count, 31, "expected 31 entities, got {count}");
+    }
+
+    #[test]
+    fn outer_lane_negative_x_center_spawns_entities() {
+        let mut app_pos = make_app();
+        app_pos.add_systems(bevy::app::Startup, |mut commands: Commands,
+                                                  mut meshes: ResMut<Assets<Mesh>>| {
+            let palette = fake_palette();
+            spawn_outer_lane(&mut commands, &mut meshes, &palette, 19.0, 1.0);
+        });
+        app_pos.update();
+        let count_pos = app_pos
+            .world_mut()
+            .query::<&GameWorld>()
+            .iter(app_pos.world())
+            .count();
+
+        let mut app_neg = make_app();
+        app_neg.add_systems(bevy::app::Startup, |mut commands: Commands,
+                                                  mut meshes: ResMut<Assets<Mesh>>| {
+            let palette = fake_palette();
+            spawn_outer_lane(&mut commands, &mut meshes, &palette, -19.0, 1.0);
+        });
+        app_neg.update();
+        let count_neg = app_neg
+            .world_mut()
+            .query::<&GameWorld>()
+            .iter(app_neg.world())
+            .count();
+
+        assert_eq!(
+            count_neg, count_pos,
+            "x_center=-19.0 spawned {count_neg} entities but x_center=19.0 spawned {count_pos}"
+        );
     }
 
     #[test]
