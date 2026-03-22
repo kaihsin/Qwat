@@ -4,15 +4,14 @@ use crate::map::palette::SciFiPalette;
 use crate::map::builders::{spawn_wall, spawn_staircase, spawn_trim_strip, Axis};
 
 const PLATFORM_H: f32 = 3.0;
-const PLATFORM_CY: f32 = PLATFORM_H / 2.0;   // 1.5
-const PARAPET_CY: f32 = PLATFORM_H + 0.5;     // 3.5
+const PLATFORM_CY: f32 = PLATFORM_H / 2.0;        // 1.5
 const PARAPET_H: f32 = 1.0;
-const HALF_SIZE: f32 = 5.0;                   // half of 10m footprint
+const PARAPET_CY: f32 = PLATFORM_H + PARAPET_H / 2.0; // 3.5
+const HALF_SIZE: f32 = 5.0;                        // half of 10m footprint
 const RAMP_STEPS: u32 = 10;
 const RAMP_WIDTH: f32 = 2.0;
-// RAMP_RUN = RAMP_STEPS as f32 * 0.6 = 6.0
-// RAMP_BASE_OFFSET = HALF_SIZE + RAMP_RUN = 11.0
-const RAMP_BASE_OFFSET: f32 = 11.0;
+const RAMP_RUN: f32 = RAMP_STEPS as f32 * 0.6;    // 6.0
+const RAMP_BASE_OFFSET: f32 = HALF_SIZE + RAMP_RUN; // 11.0
 
 pub fn spawn_central_platform(
     commands: &mut Commands,
