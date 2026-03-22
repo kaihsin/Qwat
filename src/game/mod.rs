@@ -4,8 +4,7 @@ use bevy::prelude::*;
 
 use crate::player::controller::Player;
 use crate::player::controller::spawn_player;
-use crate::map::spawn_test_map;
-use crate::map::spawn_lights;
+use crate::map::MapSet;
 use crate::ai::spawn_bots;
 use crate::weapons::damage::{DeathEvent, Health, SpawnShield};
 use crate::AppState;
@@ -161,11 +160,9 @@ impl Plugin for GamePlugin {
                     reset_match_state,
                     register_entities
                         .after(spawn_player)
-                        .after(spawn_test_map)
+                        .after(MapSet::Spawned)
                         .after(spawn_bots),
                     spawn_player.after(reset_match_state),
-                    spawn_test_map.after(reset_match_state),
-                    spawn_lights.after(reset_match_state),
                     spawn_bots.after(reset_match_state),
                 ),
             )
