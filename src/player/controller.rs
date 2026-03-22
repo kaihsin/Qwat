@@ -1,6 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use bevy::post_process::bloom::Bloom;
+use bevy::scene::SceneRoot;
 use bevy_hanabi::ParticleEffect;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
 use crate::vfx::effects::VfxAssets;
@@ -63,6 +64,7 @@ pub fn spawn_player(
     existing: Query<(), With<Player>>,
     selected: Option<Res<SelectedHero>>,
     charge_assets: Option<Res<ChargeIndicatorAssets>>,
+    hero_model_assets: Option<Res<crate::heroes::HeroModelAssets>>,
 ) {
     if !existing.is_empty() { return; }
 
@@ -71,7 +73,7 @@ pub fn spawn_player(
         .map(|s| s.0)
         .unwrap_or(&crate::heroes::roster::soldier::SOLDIER);
 
-    commands
+    let player_entity = commands
         .spawn((
             (
                 GameWorld,
@@ -156,9 +158,24 @@ pub fn spawn_player(
         .with_child((
             Collider::sphere(0.25),
             Transform::from_xyz(0.0, 0.9, 0.0),
+            GlobalTransform::default(),
             HeadZone,
             GameWorld,
-        ));
+        ))
+        .id();
+
+    // Attach hero model if available
+    if let Some(assets) = &hero_model_assets {
+        if let Some(path) = def.model_path {
+            if let Some(handle) = assets.0.get(path) {
+                commands.entity(player_entity).with_child((
+                    SceneRoot(handle.clone()),
+                    Transform::IDENTITY,
+                    GameWorld,
+                ));
+            }
+        }
+    }
 }
 
 /// Apply yaw from mouse input to the player body each frame.

@@ -1,6 +1,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use bevy::ecs::message::MessageWriter;
+use bevy::scene::SceneRoot;
 
 use crate::game::{DisplayName, GameWorld, Respawning, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
@@ -24,6 +25,7 @@ pub fn spawn_bots(
     mut materials: ResMut<Assets<StandardMaterial>>,
     spawn_points: Query<(&SpawnPoint, &Transform)>,
     existing: Query<(), (With<GameWorld>, With<BotController>)>,
+    hero_model_assets: Res<crate::heroes::HeroModelAssets>,
 ) {
     if !existing.is_empty() { return; }
     let mesh = meshes.add(Capsule3d::new(0.4, 1.0));
@@ -50,7 +52,7 @@ pub fn spawn_bots(
             ..default()
         });
 
-        commands.spawn((
+        let bot_entity = commands.spawn((
                 (
                     GameWorld,
                     BotController { target: None },
@@ -89,9 +91,22 @@ pub fn spawn_bots(
             .with_child((
                 Collider::sphere(0.25),
                 Transform::from_xyz(0.0, 0.9, 0.0),
+                GlobalTransform::default(),
                 HeadZone,
                 GameWorld,
-            ));
+            ))
+            .id();
+
+        // Attach hero model if available (currently None for all heroes)
+        if let Some(path) = crate::heroes::roster::soldier::SOLDIER.model_path {
+            if let Some(handle) = hero_model_assets.0.get(path) {
+                commands.entity(bot_entity).with_child((
+                    SceneRoot(handle.clone()),
+                    Transform::IDENTITY,
+                    GameWorld,
+                ));
+            }
+        }
     }
 }
 
