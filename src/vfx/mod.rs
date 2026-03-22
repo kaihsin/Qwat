@@ -1,3 +1,4 @@
+pub mod damage_numbers;
 pub mod effects;
 pub mod ragdoll;
 
