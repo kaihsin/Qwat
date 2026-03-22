@@ -51,7 +51,7 @@ pub fn spawn_zone(
     // 5 spawn points
     let spawn_x_positions = [-18.0_f32, -9.0, 0.0, 9.0, 18.0];
     for x in spawn_x_positions {
-        let pos = Vec3::new(x, 2.0, side * 38.0);
+        let pos = Vec3::new(x, 2.0, side * 38.0); // Y=2.0: player capsule spawns above floor level
         commands.spawn((
             Transform::from_translation(pos),
             SpawnPoint { team },
@@ -63,7 +63,6 @@ pub fn spawn_zone(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use avian3d::prelude::*;
 
     fn make_app() -> App {
         let mut app = App::new();
@@ -145,5 +144,64 @@ mod tests {
         for t in &translations {
             assert!(t.z < 0.0, "expected Z < 0, got {}", t.z);
         }
+    }
+
+    #[test]
+    fn blue_spawn_points_have_correct_team() {
+        let mut app = make_app();
+        app.add_systems(bevy::app::Startup, |mut commands: Commands,
+                                              mut meshes: ResMut<Assets<Mesh>>| {
+            let palette = fake_palette();
+            spawn_zone(&mut commands, &mut meshes, &palette, TeamSide::Blue);
+        });
+        app.update();
+        let teams: Vec<TeamSide> = app
+            .world_mut()
+            .query::<&SpawnPoint>()
+            .iter(app.world())
+            .map(|sp| sp.team)
+            .collect();
+        assert!(!teams.is_empty(), "expected spawn points");
+        for team in &teams {
+            assert_eq!(*team, TeamSide::Blue, "expected Blue team, got {:?}", team);
+        }
+    }
+
+    #[test]
+    fn red_spawn_points_have_correct_team() {
+        let mut app = make_app();
+        app.add_systems(bevy::app::Startup, |mut commands: Commands,
+                                              mut meshes: ResMut<Assets<Mesh>>| {
+            let palette = fake_palette();
+            spawn_zone(&mut commands, &mut meshes, &palette, TeamSide::Red);
+        });
+        app.update();
+        let teams: Vec<TeamSide> = app
+            .world_mut()
+            .query::<&SpawnPoint>()
+            .iter(app.world())
+            .map(|sp| sp.team)
+            .collect();
+        assert!(!teams.is_empty(), "expected spawn points");
+        for team in &teams {
+            assert_eq!(*team, TeamSide::Red, "expected Red team, got {:?}", team);
+        }
+    }
+
+    #[test]
+    fn red_spawn_zone_has_5_spawn_points() {
+        let mut app = make_app();
+        app.add_systems(bevy::app::Startup, |mut commands: Commands,
+                                              mut meshes: ResMut<Assets<Mesh>>| {
+            let palette = fake_palette();
+            spawn_zone(&mut commands, &mut meshes, &palette, TeamSide::Red);
+        });
+        app.update();
+        let count = app
+            .world_mut()
+            .query::<&SpawnPoint>()
+            .iter(app.world())
+            .count();
+        assert_eq!(count, 5);
     }
 }
