@@ -1,6 +1,8 @@
 use bevy::ecs::message::MessageReader;
 use bevy::prelude::*;
+use bevy_egui::{egui, EguiContexts};
 use std::collections::HashMap;
+use crate::player::camera::PlayerCamera;
 use crate::weapons::damage::DamageEvent;
 use crate::weapons::damage::Health;
 
@@ -72,6 +74,55 @@ pub fn accumulate_damage(
 /// Tick down timers; remove expired entries.
 pub fn tick_damage_numbers(mut acc: ResMut<DmgAccumulator>, time: Res<Time>) {
     tick_entries(&mut acc, time.delta_secs());
+}
+
+pub fn draw_damage_numbers(
+    mut contexts: EguiContexts,
+    acc: Res<DmgAccumulator>,
+    camera_query: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
+) -> bevy::prelude::Result {
+    let ctx = contexts.ctx_mut()?;
+    let Ok((camera, cam_transform)) = camera_query.single() else {
+        return Ok(());
+    };
+
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        "damage_numbers".into(),
+    ));
+
+    for entry in acc.0.values() {
+        // World to viewport
+        let Ok(viewport_pos) = camera.world_to_viewport(cam_transform, entry.world_pos) else {
+            continue;
+        };
+
+        // Float upward as window ages: max 40px at expiry
+        let age = ACCUMULATE_WINDOW - entry.timer;           // 0 → 0.5
+        let y_offset = age * 80.0;                           // 0 → 40 px
+
+        // Fade out in the last 0.2 s
+        let alpha = ((entry.timer / 0.2).min(1.0) * 255.0) as u8;
+
+        let color = if entry.is_headshot {
+            egui::Color32::from_rgba_unmultiplied(255, 215, 0, alpha)  // gold
+        } else {
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, alpha) // white
+        };
+
+        let text = format!("{}", entry.total.round() as i32);
+        let screen_pos = egui::pos2(viewport_pos.x, viewport_pos.y - y_offset);
+
+        painter.text(
+            screen_pos,
+            egui::Align2::CENTER_CENTER,
+            text,
+            egui::FontId::proportional(22.0),
+            color,
+        );
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
