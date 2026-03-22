@@ -4,22 +4,25 @@ use crate::game::{GameWorld, TeamSide};
 use crate::map::palette::SciFiPalette;
 use crate::map::builders::{spawn_wall, spawn_floor};
 use crate::map::zones::{spawn_zone, spawn_outer_lane, spawn_inner_lane, spawn_central_platform};
+use crate::map::MapFloor;
 
 pub fn spawn_map(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     palette: Res<SciFiPalette>,
-    existing: Query<(), With<GameWorld>>,
+    existing: Query<(), With<MapFloor>>,
 ) {
     if !existing.is_empty() {
         return;
     }
 
     // Infinite floor collider — prevents players and physics objects from falling through.
+    // MapFloor marker doubles as the idempotency sentinel for this system.
     commands.spawn((
         RigidBody::Static,
         Collider::half_space(Vec3::Y),
         GameWorld,
+        MapFloor,
     ));
 
     // Play area floor (45×63m — spawn zone floors are spawned by spawn_zone)

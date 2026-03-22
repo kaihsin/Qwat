@@ -23,6 +23,12 @@ pub enum MapSet {
 #[derive(Component)]
 pub struct MapLight;
 
+/// Marker placed on the infinite floor collider spawned by spawn_map.
+/// Used as the idempotency guard — avoids false positives from GameWorld
+/// entities created by spawn_lights or spawn_player in the same schedule.
+#[derive(Component)]
+pub struct MapFloor;
+
 impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(OnEnter(AppState::InGame), MapSet::Spawned);

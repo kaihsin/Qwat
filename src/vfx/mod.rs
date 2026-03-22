@@ -43,7 +43,8 @@ impl Plugin for VfxPlugin {
                     death_to_vfx,
                     spawn_vfx.after(death_to_vfx),
                     ragdoll::handle_ragdoll.after(death_to_vfx),
-                    damage_numbers::accumulate_damage,
+                    damage_numbers::accumulate_damage
+                        .after(crate::weapons::damage::apply_damage_system),
                     damage_numbers::tick_damage_numbers
                         .after(damage_numbers::accumulate_damage),
                 )
