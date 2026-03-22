@@ -142,8 +142,11 @@ pub fn spawn_outer_lane(
     // Staircase climbs up the inner X face (x_center+3.0) from the transition alley side.
     // 10 steps × 0.3m rise = 3.0m, 10 steps × 0.6m run = 6.0m total run.
     // The staircase base is placed 6m away from the inner wall, climbing toward it.
-    let stair_offset = if x_center > 0.0 { 9.0_f32 } else { -9.0_f32 };
-    let stair_climb  = if x_center > 0.0 { Vec3::NEG_X } else { Vec3::X };
+    // Staircase on inner-facing wall (facing the transition alley)
+    // For x_center > 0: inner wall at x_center - 3.0 (toward map center)
+    // Staircase base is 6m further inward (10 steps × 0.6m run = 6m), climbing outward toward the building
+    let stair_offset = if x_center > 0.0 { -9.0_f32 } else { 9.0_f32 };
+    let stair_climb  = if x_center > 0.0 { Vec3::X } else { Vec3::NEG_X };
     let stair_base   = Vec3::new(x_center + stair_offset, 0.0, side * 20.0);
     spawn_staircase(
         commands, meshes, palette.wall.clone(),
