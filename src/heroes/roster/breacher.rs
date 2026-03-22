@@ -23,4 +23,5 @@ pub static BREACHER: HeroDefinition = HeroDefinition {
         charge_duration: 0.4,
         charge_cooldown: 8.0,
     },
+    model_path: None,
 };

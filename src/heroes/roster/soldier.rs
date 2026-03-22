@@ -21,4 +21,5 @@ pub static SOLDIER: HeroDefinition = HeroDefinition {
         ult_aim_range: 10.0,
         ult_duration: 6.0,
     },
+    model_path: None,
 };

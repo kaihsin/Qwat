@@ -90,6 +90,7 @@ mod tests {
                 ult_aim_range: 10.0,
                 ult_duration: 6.0,
             },
+            model_path: None,
         };
         let inst = HeroInstance::new(&HERO);
         assert_eq!(inst.abilities.e.cooldown_max, 15.0);
@@ -108,6 +109,7 @@ mod tests {
                 e_cooldown: 10.0, charge_distance: 10.0, charge_damage: 50.0,
                 charge_duration: 0.4, charge_cooldown: 8.0,
             },
+            model_path: None,
         };
         let inst = HeroInstance::new(&HERO);
         assert_eq!(inst.abilities.e.cooldown_max, 10.0);
@@ -123,6 +125,7 @@ mod tests {
             kit: HeroAbilityKit::Phantom {
                 decoy_duration: 3.0, decoy_speed: 3.5, e_cooldown: 12.0, thermal_duration: 5.0,
             },
+            model_path: None,
         };
         let inst = HeroInstance::new(&HERO);
         assert_eq!(inst.abilities.e.cooldown_max, 12.0);

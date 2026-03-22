@@ -45,4 +45,33 @@ pub struct HeroDefinition {
     pub move_speed: f32,
     pub weapon: WeaponConfig,
     pub kit: HeroAbilityKit,
+    /// Path to the glTF scene, e.g. `"models/heroes/soldier.glb#Scene0"`.
+    /// `None` = use capsule placeholder until art ships.
+    pub model_path: Option<&'static str>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hero_definition_model_path_field_exists() {
+        static TEST_HERO: HeroDefinition = HeroDefinition {
+            name: "Test",
+            role: "Test",
+            max_hp: 100.0,
+            move_speed: 5.0,
+            weapon: WeaponConfig {
+                damage: 10.0, range: 50.0, fire_rate: 5.0,
+                ammo: 10, reload_time: 1.0, pellets: 1,
+            },
+            kit: HeroAbilityKit::Soldier {
+                biotic_field_cooldown: 10.0, biotic_field_duration: 3.0,
+                biotic_field_radius: 3.0, biotic_field_heal_per_sec: 10.0,
+                ult_aim_range: 8.0, ult_duration: 5.0,
+            },
+            model_path: None,
+        };
+        assert!(TEST_HERO.model_path.is_none());
+    }
 }

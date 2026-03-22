@@ -19,4 +19,5 @@ pub static PHANTOM: HeroDefinition = HeroDefinition {
         e_cooldown: 12.0,
         thermal_duration: 5.0,
     },
+    model_path: None,
 };
