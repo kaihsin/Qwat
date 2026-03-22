@@ -1,4 +1,3 @@
-use avian3d::prelude::*;
 use bevy::prelude::*;
 use crate::map::palette::SciFiPalette;
 use crate::map::builders::{spawn_wall, spawn_floor};
@@ -63,6 +62,7 @@ pub fn spawn_zone(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use avian3d::prelude::*;
 
     fn make_app() -> App {
         let mut app = App::new();

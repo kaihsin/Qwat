@@ -7,7 +7,7 @@ mod layout;
 mod zones;
 
 pub use layout::spawn_map;
-pub use palette::{SciFiPalette, init_palette};
+pub use palette::init_palette;
 
 pub struct MapPlugin;
 
