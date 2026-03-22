@@ -23,7 +23,7 @@ pub fn spawn_wall(
     ));
 }
 
-/// Flat ground plane (no collider — relies on the half-space in layout.rs).
+/// Flat ground plane (no collider — a single Collider::half_space in layout.rs covers the entire floor).
 pub fn spawn_floor(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,

@@ -31,7 +31,7 @@ impl Plugin for MapPlugin {
             (
                 init_palette,
                 spawn_map.after(init_palette).in_set(MapSet::Spawned),
-                spawn_lights.after(init_palette),
+                spawn_lights.after(init_palette), // lights excluded from MapSet::Spawned — not needed for entity registration
             ),
         );
     }

@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use avian3d::prelude::*;
 use crate::game::{GameWorld, TeamSide};
 use crate::map::palette::SciFiPalette;
 use crate::map::builders::{spawn_wall, spawn_floor};
@@ -13,6 +14,13 @@ pub fn spawn_map(
     if !existing.is_empty() {
         return;
     }
+
+    // Infinite floor collider — prevents players and physics objects from falling through.
+    commands.spawn((
+        RigidBody::Static,
+        Collider::half_space(Vec3::Y),
+        GameWorld,
+    ));
 
     // Play area floor (45×63m — spawn zone floors are spawned by spawn_zone)
     spawn_floor(
@@ -149,7 +157,7 @@ mod tests {
             .query::<&GameWorld>()
             .iter(app.world())
             .count();
-        // 1 floor + 4 walls + 16 (zones) + 124 (outer lanes) + 72 (inner lanes) + 57 (central) = 274
-        assert_eq!(count, 274, "expected 274 GameWorld entities, got {count}");
+        // 1 half-space collider + 1 floor + 4 walls + 16 (zones) + 124 (outer lanes) + 72 (inner lanes) + 57 (central) = 275
+        assert_eq!(count, 275, "expected 275 GameWorld entities, got {count}");
     }
 }
