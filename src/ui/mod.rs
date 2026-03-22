@@ -170,7 +170,11 @@ fn tick_hit_marker(
     player_query: Query<Entity, With<Player>>,
     time: Res<Time>,
 ) {
-    hit_marker.timer = (hit_marker.timer - time.delta_secs()).max(0.0);
+    hit_marker.timer -= time.delta_secs();
+    if hit_marker.timer <= 0.0 {
+        hit_marker.timer = 0.0;
+        hit_marker.is_headshot = false;
+    }
     let Ok(player_entity) = player_query.single() else { return };
     for event in damage_reader.read() {
         if event.source == player_entity {
