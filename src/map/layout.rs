@@ -14,7 +14,7 @@ pub fn spawn_map(
         return;
     }
 
-    // 1. Main play area floor (45×63m, excluding spawn zones)
+    // Play area floor (45×63m — spawn zone floors are spawned by spawn_zone)
     spawn_floor(
         &mut commands, &mut meshes, palette.floor.clone(),
         Vec3::new(0.0, 0.0, 0.0),
@@ -112,6 +112,7 @@ mod tests {
             .query::<&GameWorld>()
             .iter(app.world())
             .count();
+        assert!(count_after_first > 0, "first run should spawn entities");
         // Second update — idempotency guard should prevent new spawns
         app.update();
         let count_after_second = app
