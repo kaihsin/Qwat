@@ -61,7 +61,7 @@ mod tests {
     }
 
     #[test]
-    fn init_palette_inserts_resource() {
+    fn scifi_palette_resource_can_be_inserted() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.add_systems(bevy::app::Startup, insert_test_palette);

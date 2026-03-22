@@ -37,7 +37,7 @@ impl Plugin for MapPlugin {
     }
 }
 
-pub fn spawn_lights(
+pub(crate) fn spawn_lights(
     mut commands: Commands,
     lights: Query<(), With<MapLight>>,
 ) {
@@ -58,6 +58,7 @@ pub fn spawn_lights(
 
     commands.spawn((
         GameWorld,
+        MapLight,
         AmbientLight {
             color: Color::WHITE,
             brightness: 150.0,
@@ -87,7 +88,8 @@ mod tests {
         app.add_plugins(MinimalPlugins);
         app.add_systems(bevy::app::Startup, spawn_lights);
         app.update();
+        // Now both the DirectionalLight and AmbientLight entities carry MapLight
         let count = app.world_mut().query::<&MapLight>().iter(app.world()).count();
-        assert_eq!(count, 1, "first call should spawn exactly one MapLight entity");
+        assert_eq!(count, 2, "first call should spawn two MapLight entities (directional + ambient)");
     }
 }

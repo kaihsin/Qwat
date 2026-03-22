@@ -2,6 +2,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 use crate::game::GameWorld;
 
+#[derive(Clone, Copy)]
 pub enum Axis { X, Z }
 
 /// Solid box: visible mesh + physics collider.
@@ -176,5 +177,17 @@ mod tests {
         app.update();
         let count = app.world_mut().query::<&crate::game::GameWorld>().iter(app.world()).count();
         assert_eq!(count, 6);
+    }
+
+    #[test]
+    fn spawn_floor_creates_gameworld_entity() {
+        let mut app = make_app();
+        app.add_systems(bevy::app::Startup, |mut commands: Commands,
+                                              mut meshes: ResMut<Assets<Mesh>>| {
+            spawn_floor(&mut commands, &mut meshes, fake_mat(), Vec3::ZERO, 4.0, 4.0);
+        });
+        app.update();
+        let count = app.world_mut().query::<&crate::game::GameWorld>().iter(app.world()).count();
+        assert_eq!(count, 1);
     }
 }
