@@ -1,5 +1,8 @@
+use bevy::ecs::message::MessageReader;
 use bevy::prelude::*;
 use std::collections::HashMap;
+use crate::weapons::damage::DamageEvent;
+use crate::weapons::damage::Health;
 
 pub struct DmgEntry {
     pub total: f32,
@@ -40,6 +43,35 @@ pub fn tick_entries(acc: &mut DmgAccumulator, dt: f32) {
         entry.timer -= dt;
     }
     acc.0.retain(|_, e| e.timer > 0.0);
+}
+
+/// Clear stale entries when starting a new match.
+/// Prevents phantom numbers from dead-entity ID reuse across sessions.
+pub fn reset_dmg_accumulator(mut acc: ResMut<DmgAccumulator>) {
+    acc.0.clear();
+}
+
+/// Read DamageEvents and upsert into DmgAccumulator.
+pub fn accumulate_damage(
+    mut damage_reader: MessageReader<DamageEvent>,
+    mut acc: ResMut<DmgAccumulator>,
+    transforms: Query<&GlobalTransform, With<Health>>,
+) {
+    for event in damage_reader.read() {
+        // Use target's world position for the pop-up origin.
+        // Fall back to ZERO if the entity no longer exists (edge case).
+        let world_pos = transforms
+            .get(event.target)
+            .map(|t| t.translation() + Vec3::Y * 1.2)  // offset above head
+            .unwrap_or(Vec3::ZERO);
+
+        upsert(&mut acc, event.target, event.amount, world_pos, event.is_headshot);
+    }
+}
+
+/// Tick down timers; remove expired entries.
+pub fn tick_damage_numbers(mut acc: ResMut<DmgAccumulator>, time: Res<Time>) {
+    tick_entries(&mut acc, time.delta_secs());
 }
 
 #[cfg(test)]
