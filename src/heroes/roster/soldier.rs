@@ -2,6 +2,7 @@ use crate::heroes::definition::{HeroAbilityKit, HeroDefinition, WeaponConfig};
 
 pub static SOLDIER: HeroDefinition = HeroDefinition {
     name: "Soldier",
+    slug: "soldier",
     role: "Assault",
     max_hp: 200.0,
     move_speed: 6.0,

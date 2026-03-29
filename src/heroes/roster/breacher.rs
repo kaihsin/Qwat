@@ -2,6 +2,7 @@ use crate::heroes::definition::{HeroAbilityKit, HeroDefinition, WeaponConfig};
 
 pub static BREACHER: HeroDefinition = HeroDefinition {
     name: "Breacher",
+    slug: "breacher",
     role: "Brawler",
     max_hp: 250.0,
     move_speed: 5.5,

@@ -2,6 +2,7 @@ use crate::heroes::definition::{HeroAbilityKit, HeroDefinition, WeaponConfig};
 
 pub static PHANTOM: HeroDefinition = HeroDefinition {
     name: "Phantom",
+    slug: "phantom",
     role: "Marksman",
     max_hp: 150.0,
     move_speed: 6.5,

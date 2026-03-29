@@ -40,6 +40,9 @@ pub enum HeroAbilityKit {
 #[derive(Clone, Debug)]
 pub struct HeroDefinition {
     pub name: &'static str,
+    /// Lowercase identifier used in skin IDs, e.g. `"soldier"`.
+    /// Must match the prefix in `.skins.ron` skin IDs: `"<slug>_default"`.
+    pub slug: &'static str,
     pub role: &'static str,
     pub max_hp: f32,
     pub move_speed: f32,
@@ -58,6 +61,7 @@ mod tests {
     fn hero_definition_model_path_field_exists() {
         static TEST_HERO: HeroDefinition = HeroDefinition {
             name: "Test",
+            slug: "test",
             role: "Test",
             max_hp: 100.0,
             move_speed: 5.0,

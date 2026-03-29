@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn soldier_kit_builds_correct_slots() {
         static HERO: HeroDefinition = HeroDefinition {
-            name: "T", role: "T", max_hp: 100.0, move_speed: 5.0,
+            name: "T", slug: "t", role: "T", max_hp: 100.0, move_speed: 5.0,
             weapon: WeaponConfig { damage: 10.0, range: 50.0, fire_rate: 5.0, ammo: 10, reload_time: 1.0, pellets: 1 },
             kit: HeroAbilityKit::Soldier {
                 biotic_field_cooldown: 15.0,
@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn breacher_kit_builds_correct_slots() {
         static HERO: HeroDefinition = HeroDefinition {
-            name: "T", role: "T", max_hp: 100.0, move_speed: 5.0,
+            name: "T", slug: "t", role: "T", max_hp: 100.0, move_speed: 5.0,
             weapon: WeaponConfig { damage: 10.0, range: 50.0, fire_rate: 5.0, ammo: 10, reload_time: 1.0, pellets: 1 },
             kit: HeroAbilityKit::Breacher {
                 mine_damage: 80.0, mine_radius: 1.5, mine_max: 2,
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn phantom_kit_builds_correct_slots() {
         static HERO: HeroDefinition = HeroDefinition {
-            name: "T", role: "T", max_hp: 100.0, move_speed: 5.0,
+            name: "T", slug: "t", role: "T", max_hp: 100.0, move_speed: 5.0,
             weapon: WeaponConfig { damage: 10.0, range: 50.0, fire_rate: 5.0, ammo: 10, reload_time: 1.0, pellets: 1 },
             kit: HeroAbilityKit::Phantom {
                 decoy_duration: 3.0, decoy_speed: 3.5, e_cooldown: 12.0, thermal_duration: 5.0,
