@@ -10,6 +10,8 @@ use heroes::HeroesPlugin;
 mod map;
 mod player;
 mod settings;
+mod skins;
+use skins::SkinPlugin;
 mod ui;
 mod vfx;
 mod weapons;
@@ -43,6 +45,7 @@ fn main() {
         .add_plugins(ui::UiPlugin)
         .add_plugins(weapons::WeaponsPlugin)
         .add_plugins(HeroesPlugin)
+        .add_plugins(SkinPlugin)
         .add_plugins(game::GamePlugin)
         .add_plugins(ai::AiPlugin)
         // Fixed physics timestep at 64 Hz
