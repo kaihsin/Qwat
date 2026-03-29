@@ -11,6 +11,9 @@ bevy_egui = "0.39"
 bevy_hanabi = "0.18"
 serde = { version = "1", features = ["derive"] }
 ron  = "0.9"
+bevy_asset_loader = "0.25"
+bevy_common_assets = "0.11"
+bevy_mod_skinned_aabb = "0.4"   # MIGRATE: bevy_mod_skinned_aabb → DynamicSkinnedMeshBounds on Bevy 0.19
 dirs = "6"
 
 # Enable optimizations for dependencies in debug builds
