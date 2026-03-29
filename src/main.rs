@@ -29,8 +29,7 @@ pub enum AppState {
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
-        // .add_plugins(bevy_common_assets::ron::RonAssetPlugin::<crate::skins::registry::SkinRegistryAsset>::new(&["skins.ron"]))
-        // UNCOMMENT in Task 5 Step 4 once SkinRegistryAsset is defined
+        .add_plugins(bevy_common_assets::ron::RonAssetPlugin::<crate::skins::registry::SkinRegistryAsset>::new(&["skins.ron"]))
         .add_plugins(bevy_hanabi::HanabiPlugin)
         .add_plugins(vfx::VfxPlugin)
         .add_plugins(PhysicsPlugins::default())
