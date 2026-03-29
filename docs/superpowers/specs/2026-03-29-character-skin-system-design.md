@@ -290,13 +290,15 @@ Bevy's `SceneSpawner` processes scenes in `PostUpdate` — scene children are no
 
 ```rust
 /// Temporary marker inserted alongside SceneRoot at hero spawn.
-/// Removed by the PostUpdate system that inserts HeroSkinRoot once children exist.
+/// Removed by the SpawnScene system that inserts HeroSkinRoot once children exist.
 #[derive(Component)]
 pub struct PendingHeroSkinInit;
 
 // In SkinPlugin::build():
-app.add_systems(PostUpdate,
-    promote_pending_skin_init.after(SceneSpawner::system_set())
+// SceneSpawner runs in the SpawnScene schedule under SceneSpawnerSystems::Spawn.
+// promote_pending_skin_init must run after that set in the same schedule.
+app.add_systems(SpawnScene,
+    promote_pending_skin_init.after(SceneSpawnerSystems::Spawn)
 );
 app.observe(on_hero_skin_root_added);
 
@@ -370,9 +372,9 @@ Frame N:
 
 Frame N+1 (on Added<PendingMeshSwap>):
   → spawn SceneRoot(scene_handle) as child of armature root
-  → remove PendingMeshSwap component (NOT the entity)
+  → leave PendingMeshSwap in place — it is still needed by Added<SkinnedMesh>
 
-On Added<SkinnedMesh> (new mesh from skin scene):
+Frame N+2 (on Added<SkinnedMesh>, fires after SceneSpawner populates the new scene):
   → read PendingMeshSwap from parent armature root → get original_bones, hero_entity
   → for each joint in SkinnedMesh::joints:
       → replace with original_bones[joint_name] (matched via Name component)
@@ -382,6 +384,7 @@ On Added<SkinnedMesh> (new mesh from skin scene):
        until reaching the armature root child that is NOT a SkinnedMesh entity —
        resolve exact traversal logic in the Slice 6 prototype)
   → commands.entity(hero_entity) → mutate HeroInstance::active_skin
+  → remove PendingMeshSwap from armature root (consumed; joint re-linking complete)
 ```
 
 The `AnimationPlayer` on the armature root is never touched — animations continue across the swap.
@@ -478,8 +481,8 @@ Skin variants as additional `HeroDefinition` statics. Rejected: adding a skin re
 ### C — glTF-embedded metadata (`bevy_skein` style)
 All skin data as Blender Custom Properties / `extras` JSON, injected as Bevy components at spawn via reflection. Rejected for now: `bevy_skein` targets Bevy 0.15, not 0.18. Worth revisiting once it catches up — the runtime swap logic in Approach B is compatible with extras-based metadata; the data layer could be swapped without touching swap systems.
 
-### D — `load_folder` vs hardcoded `AssetCollection`
-Initial spec used a hardcoded `SkinAssets` struct with one field per hero. Rejected: contradicts extensibility goal and requires recompile to add a hero. Replaced with `load_folder("skins/")` + dynamic registry resolution. Trade-off: `load_folder` is unsupported on Wasm; a manifest fallback is noted if that becomes relevant.
+### D — Hardcoded `AssetCollection` fields vs `collection(typed)`
+Initial spec used a hardcoded `SkinAssets` struct with one `Handle<SkinRegistryAsset>` field per hero. Rejected: contradicts extensibility goal and requires recompile to add a hero. Replaced with `bevy_asset_loader`'s `#[asset(path = "skins", collection(typed))]` on a `Vec<Handle<SkinRegistryAsset>>` field — all `.skins.ron` files in the folder are loaded automatically and tracked by the loading gate. Trade-off: `collection(typed)` backed by `load_folder` is unsupported on Wasm; a manifest fallback is noted if that becomes relevant.
 
 ## Unresolved Questions
 
