@@ -1,4 +1,4 @@
-#![allow(dead_code)] // components forward-declared for Tasks 8-9
+// PendingMeshSwap is forward-declared here; used in Task 12 (mesh-swap path)
 
 use bevy::prelude::*;
 use bevy::ecs::message::MessageReader;
@@ -42,6 +42,7 @@ pub struct OriginalMaterials {
 
 /// Inserted on the armature root entity by Frame N of the mesh-swap path.
 /// NOT removed until the Added<SkinnedMesh> observer finishes joint re-linking (Frame N+2).
+#[allow(dead_code)] // used in Task 12
 #[derive(Component)]
 pub struct PendingMeshSwap {
     pub scene_handle: Handle<Scene>,
@@ -89,9 +90,13 @@ pub fn on_hero_skin_root_added(
     let Ok(instance) = hero_instances.get(entity) else { return };
     let skin_id = instance.active_skin.clone();
 
+    // Pass None for originals: OriginalMaterials was just inserted via commands (deferred),
+    // so it's not yet visible in the world. Default-skin restore never fires on initial spawn.
     if let Some(registry) = registry {
         do_material_swap(entity, &skin_id, &registry,
             None, &children, &mat_names, &mut commands);
+    } else {
+        warn!("on_hero_skin_root_added: SkinRegistry not yet built; active_skin '{}' not applied", skin_id.0);
     }
 }
 
