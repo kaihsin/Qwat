@@ -76,6 +76,52 @@ pub enum ResolvedSkin {
     },
 }
 
+/// Runs on OnEnter(AppState::MainMenu).
+/// Resolves SkinRegistryHandles into a SkinRegistry with pre-built material handles.
+pub fn build_skin_registry(
+    mut commands: Commands,
+    handles: Res<SkinRegistryHandles>,
+    assets: Res<Assets<SkinRegistryAsset>>,
+    asset_server: Res<AssetServer>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let mut registry = SkinRegistry::default();
+
+    for handle in &handles.registries {
+        let Some(skin_asset) = assets.get(handle) else { continue };
+
+        for def in &skin_asset.0 {
+            let skin_id = SkinId(def.id.clone());
+            let resolved = match &def.variant {
+                SkinVariant::MaterialSwap { slots, tint } => {
+                    let mut resolved_slots = HashMap::new();
+                    let base_color = tint
+                        .map(|c| Color::linear_rgba(c[0], c[1], c[2], c[3]))
+                        .unwrap_or(Color::WHITE);
+
+                    for (slot_name, tex_path) in slots {
+                        let image: Handle<Image> = asset_server.load(tex_path.clone());
+                        let mat = materials.add(StandardMaterial {
+                            base_color_texture: Some(image),
+                            base_color,
+                            ..default()
+                        });
+                        resolved_slots.insert(slot_name.clone(), mat);
+                    }
+                    ResolvedSkin::MaterialSwap { slots: resolved_slots }
+                }
+                SkinVariant::MeshSwap { glb_path } => {
+                    let scene: Handle<Scene> = asset_server.load(glb_path.clone());
+                    ResolvedSkin::MeshSwap { scene }
+                }
+            };
+            registry.skins.insert(skin_id, resolved);
+        }
+    }
+
+    commands.insert_resource(registry);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,5 +154,12 @@ mod tests {
         let id = SkinId("soldier_arctic".to_string());
         map.insert(id.clone(), 42);
         assert_eq!(map[&id], 42);
+    }
+
+    #[test]
+    fn skin_registry_default_returns_none_for_unknown_id() {
+        let registry = SkinRegistry::default();
+        let id = SkinId("nonexistent".to_string());
+        assert!(registry.skins.get(&id).is_none());
     }
 }

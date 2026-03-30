@@ -1,12 +1,16 @@
+use bevy::prelude::*;
+use crate::AppState;
+
 pub mod registry;
 pub mod swap;
-
-use bevy::prelude::*;
 
 pub struct SkinPlugin;
 
 impl Plugin for SkinPlugin {
-    fn build(&self, _app: &mut App) {
-        // wired in subsequent tasks
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            OnEnter(AppState::MainMenu),
+            registry::build_skin_registry,
+        );
     }
 }

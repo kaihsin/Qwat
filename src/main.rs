@@ -37,6 +37,7 @@ fn main() {
         .add_loading_state(
             LoadingState::new(AppState::Loading)
                 .continue_to_state(AppState::MainMenu)
+                .load_collection::<crate::skins::registry::SkinRegistryHandles>()
         )
         .add_plugins(settings::SettingsPlugin)
         .add_plugins(player::PlayerPlugin)
@@ -45,6 +46,7 @@ fn main() {
         .add_plugins(weapons::WeaponsPlugin)
         .add_plugins(HeroesPlugin)
         .add_plugins(SkinPlugin)
+        .add_plugins(bevy_mod_skinned_aabb::SkinnedAabbPlugin)  // MIGRATE: bevy_mod_skinned_aabb → DynamicSkinnedMeshBounds on Bevy 0.19
         .add_plugins(game::GamePlugin)
         .add_plugins(ai::AiPlugin)
         // Fixed physics timestep at 64 Hz
