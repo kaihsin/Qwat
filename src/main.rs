@@ -34,6 +34,7 @@ fn main() {
         .add_plugins(vfx::VfxPlugin)
         .add_plugins(PhysicsPlugins::default())
         .add_plugins(EguiPlugin::default())
+        .init_state::<AppState>()
         .add_loading_state(
             LoadingState::new(AppState::Loading)
                 .continue_to_state(AppState::MainMenu)
