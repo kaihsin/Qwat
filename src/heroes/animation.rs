@@ -72,7 +72,7 @@ pub fn on_animation_player_added(
     commands.entity(anim_entity)
         .insert(AnimationGraphHandle(assets.graph.clone()))
         .insert(HeroAnimPlayer { owner })
-        .insert(HeroAnimState::Idle);
+        .insert(HeroAnimState::Walk);
 
     if let Ok(mut player) = anim_players.get_mut(anim_entity) {
         player.play(assets.walk_node).repeat();

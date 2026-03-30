@@ -181,7 +181,8 @@ pub fn spawn_player(
             if let Some(handle) = assets.0.get(path) {
                 commands.entity(player_entity).with_child((
                     SceneRoot(handle.clone()),
-                    Transform::IDENTITY,
+                    // Offset feet to capsule bottom (capsule half-height = 0.9m)
+                    Transform::from_xyz(0.0, -0.9, 0.0),
                     GameWorld,
                 ));
             }
