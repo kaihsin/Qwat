@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use crate::heroes::definition::{HeroAbilityKit, HeroDefinition};
+use crate::skins::registry::SkinId;
 
 #[derive(Clone)]
 pub struct AbilitySlot {
@@ -49,6 +50,8 @@ pub struct HeroInstance {
     pub abilities: AbilitySet,
     /// 0.0–100.0; ult usable at 100.
     pub ultimate_charge: f32,
+    /// Currently equipped skin ID. Defaults to `"<slug>_default"`.
+    pub active_skin: SkinId,
 }
 
 impl HeroInstance {
@@ -68,6 +71,7 @@ impl HeroInstance {
             def,
             abilities: AbilitySet { e: e_slot, ult: ult_slot },
             ultimate_charge: 0.0,
+            active_skin: SkinId::default_for(def.slug),
         }
     }
 }
@@ -76,6 +80,23 @@ impl HeroInstance {
 mod tests {
     use super::*;
     use crate::heroes::definition::{HeroAbilityKit, HeroDefinition, WeaponConfig};
+
+    #[test]
+    fn hero_instance_active_skin_defaults_to_hero_slug() {
+        static HERO: HeroDefinition = HeroDefinition {
+            name: "T", slug: "testslug", role: "T", max_hp: 100.0, move_speed: 5.0,
+            weapon: WeaponConfig { damage: 10.0, range: 50.0, fire_rate: 5.0,
+                ammo: 10, reload_time: 1.0, pellets: 1 },
+            kit: HeroAbilityKit::Soldier {
+                biotic_field_cooldown: 10.0, biotic_field_duration: 3.0,
+                biotic_field_radius: 3.0, biotic_field_heal_per_sec: 10.0,
+                ult_aim_range: 8.0, ult_duration: 5.0,
+            },
+            model_path: None,
+        };
+        let inst = HeroInstance::new(&HERO);
+        assert_eq!(inst.active_skin.0, "testslug_default");
+    }
 
     #[test]
     fn soldier_kit_builds_correct_slots() {
