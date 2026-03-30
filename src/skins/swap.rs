@@ -1,4 +1,3 @@
-use bevy::ecs::message::Message;
 use bevy::prelude::*;
 use std::collections::HashMap;
 use crate::skins::registry::SkinId;
