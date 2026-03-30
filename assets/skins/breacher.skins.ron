@@ -1,0 +1,8 @@
+([
+    SkinDefinition(
+        id: "breacher_default",
+        display_name: "Default",
+        tier: Base,
+        variant: MaterialSwap(slots: {}, tint: None),
+    ),
+])
