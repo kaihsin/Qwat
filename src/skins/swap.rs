@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use bevy::ecs::message::MessageReader;
 use bevy::gltf::GltfMaterialName;
+use bevy_mesh::skinning::SkinnedMesh; // not re-exported via bevy::prelude in Bevy 0.18
 use std::collections::HashMap;
 use crate::skins::registry::{SkinId, SkinRegistry, ResolvedSkin};
 use crate::heroes::instance::HeroInstance;
@@ -109,6 +110,8 @@ pub fn apply_skin_system(
     original_mats: Query<&OriginalMaterials>,
     registry: Option<Res<SkinRegistry>>,
     mut commands: Commands,
+    bone_names: Query<&Name>,
+    skinned_meshes: Query<&SkinnedMesh>,
 ) {
     let Some(registry) = registry else { return };
 
@@ -130,12 +133,90 @@ pub fn apply_skin_system(
                     inst.active_skin = skin_id.clone();
                 }
             }
-            ResolvedSkin::MeshSwap { .. } => {
-                // Mesh swap path implemented in Task 12
-                warn!("ChangeSkin: mesh swap not yet implemented for '{}'", skin_id.0);
+            ResolvedSkin::MeshSwap { scene } => {
+                // Build original bone map before despawning anything
+                let mut original_bones: HashMap<Name, Entity> = HashMap::new();
+                for child in children.iter_descendants::<Children>(hero_entity) {
+                    if let Ok(name) = bone_names.get(child) {
+                        original_bones.insert(name.clone(), child);
+                    }
+                }
+
+                // Despawn current SkinnedMesh entities
+                for child in children.iter_descendants::<Children>(hero_entity) {
+                    if skinned_meshes.get(child).is_ok() {
+                        commands.entity(child).despawn();
+                    }
+                }
+
+                // Insert PendingMeshSwap — removed by on_skinned_mesh_added after joint re-linking
+                commands.entity(hero_entity).insert(PendingMeshSwap {
+                    scene_handle: scene.clone(),
+                    original_bones,
+                    hero_entity,
+                });
+
+                if let Ok(mut inst) = hero_instances.get_mut(hero_entity) {
+                    inst.active_skin = skin_id.clone();
+                }
             }
         }
     }
+}
+
+/// Observer: fires when PendingMeshSwap is inserted.
+/// Spawns the replacement skin scene as a child of the armature root.
+/// Does NOT remove PendingMeshSwap — on_skinned_mesh_added reads it on the next frame.
+pub fn on_pending_mesh_swap_added(
+    trigger: On<Add, PendingMeshSwap>,
+    pending: Query<&PendingMeshSwap>,
+    mut commands: Commands,
+) {
+    let entity = trigger.entity;
+    let Ok(swap) = pending.get(entity) else { return };
+    commands.entity(entity).with_child(SceneRoot(swap.scene_handle.clone()));
+}
+
+/// Observer: fires when a new SkinnedMesh entity is added (after scene spawn).
+/// Re-links joints to the original live bone entities and removes PendingMeshSwap.
+pub fn on_skinned_mesh_added(
+    trigger: On<Add, SkinnedMesh>,
+    mut skinned_meshes: Query<&mut SkinnedMesh>,
+    pending: Query<&PendingMeshSwap>,
+    bone_names: Query<&Name>,
+    parent_query: Query<&ChildOf>,
+    mut commands: Commands,
+) {
+    let new_mesh_entity = trigger.entity;
+
+    // Traverse up to find the armature root carrying PendingMeshSwap
+    let mut cursor = new_mesh_entity;
+    let armature_entity = loop {
+        if pending.get(cursor).is_ok() { break Some(cursor); }
+        match parent_query.get(cursor) {
+            Ok(child_of) => cursor = child_of.0,
+            Err(_) => break None,
+        }
+    };
+
+    let Some(armature_entity) = armature_entity else { return };
+    let Ok(swap) = pending.get(armature_entity) else { return };
+
+    // Re-link joints: replace scene-spawned duplicate bone entities with originals
+    if let Ok(mut skinned) = skinned_meshes.get_mut(new_mesh_entity) {
+        for joint in skinned.joints.iter_mut() {
+            if let Ok(name) = bone_names.get(*joint) {
+                if let Some(&original) = swap.original_bones.get(name) {
+                    *joint = original;
+                } else {
+                    warn!("Mesh swap: no original bone found for '{}'", name);
+                }
+            }
+        }
+    }
+
+    // Joint re-linking complete — remove the pending marker
+    commands.entity(armature_entity).remove::<PendingMeshSwap>();
 }
 
 /// Shared logic for applying a MaterialSwap skin (or restoring Default).
@@ -193,6 +274,22 @@ mod tests {
 
         assert!(app.world().get::<HeroSkinRoot>(entity).is_some());
         assert!(app.world().get::<PendingHeroSkinInit>(entity).is_none());
+    }
+
+    #[test]
+    fn pending_mesh_swap_stores_all_required_fields() {
+        let scene: Handle<Scene> = Handle::default();
+        let hero_entity = Entity::from_raw_u32(1).unwrap();
+        let mut bones = HashMap::new();
+        bones.insert(Name::new("Spine"), Entity::from_raw_u32(2).unwrap());
+
+        let swap = PendingMeshSwap {
+            scene_handle: scene.clone(),
+            original_bones: bones,
+            hero_entity,
+        };
+        assert_eq!(swap.hero_entity, hero_entity);
+        assert_eq!(swap.original_bones.len(), 1);
     }
 
     #[test]

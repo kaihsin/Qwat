@@ -24,6 +24,8 @@ impl Plugin for SkinPlugin {
                 Update,
                 swap::apply_skin_system.run_if(in_state(AppState::InGame)),
             )
-            .add_observer(swap::on_hero_skin_root_added);
+            .add_observer(swap::on_hero_skin_root_added)
+            .add_observer(swap::on_pending_mesh_swap_added)
+            .add_observer(swap::on_skinned_mesh_added);
     }
 }
