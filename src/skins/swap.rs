@@ -1,8 +1,11 @@
 #![allow(dead_code)] // components forward-declared for Tasks 8-9
 
 use bevy::prelude::*;
+use bevy::ecs::message::MessageReader;
+use bevy::gltf::GltfMaterialName;
 use std::collections::HashMap;
-use crate::skins::registry::SkinId;
+use crate::skins::registry::{SkinId, SkinRegistry, ResolvedSkin};
+use crate::heroes::instance::HeroInstance;
 
 /// Fired by any system that wants to equip a skin on a spawned hero entity.
 /// The SkinPlugin reads this and routes to the correct swap path.
@@ -61,6 +64,106 @@ pub fn promote_pending_skin_init(
     }
 }
 
+/// Observer: fires when HeroSkinRoot is added (after SceneSpawner has populated children).
+/// Captures original materials, then applies active_skin via do_material_swap.
+pub fn on_hero_skin_root_added(
+    trigger: On<Add, HeroSkinRoot>,
+    mut commands: Commands,
+    hero_instances: Query<&HeroInstance>,
+    children: Query<&Children>,
+    mat_names: Query<(Entity, &GltfMaterialName, Option<&MeshMaterial3d<StandardMaterial>>)>,
+    registry: Option<Res<SkinRegistry>>,
+) {
+    let entity = trigger.entity;
+
+    // Capture original materials before any swap
+    let mut original_slots: HashMap<String, Handle<StandardMaterial>> = HashMap::new();
+    for child in children.iter_descendants::<Children>(entity) {
+        if let Ok((_, mat_name, Some(mat))) = mat_names.get(child) {
+            original_slots.insert(mat_name.0.clone(), mat.0.clone());
+        }
+    }
+    commands.entity(entity).insert(OriginalMaterials { slots: original_slots });
+
+    // Apply active_skin
+    let Ok(instance) = hero_instances.get(entity) else { return };
+    let skin_id = instance.active_skin.clone();
+
+    if let Some(registry) = registry {
+        do_material_swap(entity, &skin_id, &registry,
+            None, &children, &mat_names, &mut commands);
+    }
+}
+
+/// System: reads ChangeSkin messages and routes to material-swap or mesh-swap path.
+pub fn apply_skin_system(
+    mut reader: MessageReader<ChangeSkin>,
+    mut hero_instances: Query<&mut HeroInstance>,
+    children: Query<&Children>,
+    mat_names: Query<(Entity, &GltfMaterialName, Option<&MeshMaterial3d<StandardMaterial>>)>,
+    original_mats: Query<&OriginalMaterials>,
+    registry: Option<Res<SkinRegistry>>,
+    mut commands: Commands,
+) {
+    let Some(registry) = registry else { return };
+
+    for event in reader.read() {
+        let skin_id = &event.skin_id;
+        let hero_entity = event.hero_entity;
+
+        let Some(resolved) = registry.skins.get(skin_id) else {
+            warn!("ChangeSkin: unknown skin id '{}'", skin_id.0);
+            continue;
+        };
+
+        match resolved {
+            ResolvedSkin::MaterialSwap { .. } => {
+                let originals = original_mats.get(hero_entity).ok();
+                do_material_swap(hero_entity, skin_id, &registry,
+                    originals, &children, &mat_names, &mut commands);
+                if let Ok(mut inst) = hero_instances.get_mut(hero_entity) {
+                    inst.active_skin = skin_id.clone();
+                }
+            }
+            ResolvedSkin::MeshSwap { .. } => {
+                // Mesh swap path implemented in Task 12
+                warn!("ChangeSkin: mesh swap not yet implemented for '{}'", skin_id.0);
+            }
+        }
+    }
+}
+
+/// Shared logic for applying a MaterialSwap skin (or restoring Default).
+fn do_material_swap(
+    hero_entity: Entity,
+    skin_id: &SkinId,
+    registry: &SkinRegistry,
+    originals: Option<&OriginalMaterials>,
+    children: &Query<&Children>,
+    mat_names: &Query<(Entity, &GltfMaterialName, Option<&MeshMaterial3d<StandardMaterial>>)>,
+    commands: &mut Commands,
+) {
+    let Some(ResolvedSkin::MaterialSwap { slots }) = registry.skins.get(skin_id) else {
+        return;
+    };
+
+    for child in children.iter_descendants::<Children>(hero_entity) {
+        let Ok((child_entity, mat_name, _)) = mat_names.get(child) else { continue };
+
+        if slots.is_empty() {
+            // Default skin: restore original handle
+            if let Some(orig) = originals.and_then(|o| o.slots.get(&mat_name.0)) {
+                commands.entity(child_entity)
+                    .insert(MeshMaterial3d(orig.clone()));
+            }
+        } else if let Some(handle) = slots.get(&mat_name.0) {
+            commands.entity(child_entity)
+                .insert(MeshMaterial3d(handle.clone()));
+        }
+        // Unmatched slots are left unchanged
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,5 +203,53 @@ mod tests {
     fn original_materials_starts_empty() {
         let om = OriginalMaterials { slots: HashMap::new() };
         assert!(om.slots.is_empty());
+    }
+
+    #[test]
+    fn apply_material_swap_inserts_handle_on_matching_slot() {
+        use bevy::prelude::*;
+        use bevy::gltf::GltfMaterialName;
+        use crate::skins::registry::{ResolvedSkin, SkinRegistry, SkinId};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+           .add_plugins(bevy::asset::AssetPlugin::default())
+           .init_asset::<bevy::pbr::StandardMaterial>()
+           .add_message::<ChangeSkin>()
+           .add_systems(Update, apply_skin_system);
+
+        let mut materials = app.world_mut()
+            .resource_mut::<Assets<StandardMaterial>>();
+        let mat_handle = materials.add(StandardMaterial::default());
+
+        // Build a registry with one MaterialSwap skin
+        let skin_id = SkinId("soldier_test".to_string());
+        let mut slots = std::collections::HashMap::new();
+        slots.insert("Soldier_Body".to_string(), mat_handle.clone());
+        let mut registry = SkinRegistry::default();
+        registry.skins.insert(skin_id.clone(),
+            ResolvedSkin::MaterialSwap { slots });
+        app.world_mut().insert_resource(registry);
+
+        // Spawn hero entity + mesh child with GltfMaterialName
+        let hero = app.world_mut().spawn_empty().id();
+        let mesh_child = app.world_mut()
+            .spawn(GltfMaterialName("Soldier_Body".to_string()))
+            .id();
+        app.world_mut().entity_mut(hero).add_child(mesh_child);
+
+        // Inject ChangeSkin message directly into the Messages resource
+        app.world_mut().write_message(ChangeSkin {
+            hero_entity: hero,
+            skin_id,
+        });
+
+        app.update();
+
+        // Assert the mesh child has the new material
+        let has_mat = app.world()
+            .get::<MeshMaterial3d<StandardMaterial>>(mesh_child)
+            .is_some();
+        assert!(has_mat);
     }
 }

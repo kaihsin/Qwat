@@ -18,6 +18,11 @@ impl Plugin for SkinPlugin {
             .add_systems(
                 SpawnScene,
                 swap::promote_pending_skin_init.after(SceneSpawnerSystems::Spawn),
-            );
+            )
+            .add_systems(
+                Update,
+                swap::apply_skin_system.run_if(in_state(AppState::InGame)),
+            )
+            .add_observer(swap::on_hero_skin_root_added);
     }
 }
