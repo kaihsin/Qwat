@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy::scene::SceneSpawnerSystems;
 use crate::AppState;
 
 pub mod registry;
@@ -13,6 +14,10 @@ impl Plugin for SkinPlugin {
             .add_systems(
                 OnEnter(AppState::MainMenu),
                 registry::build_skin_registry,
+            )
+            .add_systems(
+                SpawnScene,
+                swap::promote_pending_skin_init.after(SceneSpawnerSystems::Spawn),
             );
     }
 }

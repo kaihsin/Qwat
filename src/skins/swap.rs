@@ -48,9 +48,44 @@ pub struct PendingMeshSwap {
     pub hero_entity: Entity,
 }
 
+/// Runs in SpawnScene schedule after SceneSpawnerSystems::Spawn.
+/// Upgrades PendingHeroSkinInit markers to HeroSkinRoot once scene children exist.
+pub fn promote_pending_skin_init(
+    mut commands: Commands,
+    pending: Query<(Entity, &HeroSkinRootSlug), With<PendingHeroSkinInit>>,
+) {
+    for (entity, slug) in &pending {
+        commands.entity(entity)
+            .remove::<PendingHeroSkinInit>()
+            .insert(HeroSkinRoot { hero_slug: slug.0 });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn promote_pending_skin_init_inserts_hero_skin_root() {
+        use bevy::prelude::*;
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+
+        // Spawn entity with PendingHeroSkinInit + HeroSkinRootSlug
+        let entity = app.world_mut().spawn((
+            PendingHeroSkinInit,
+            HeroSkinRootSlug("soldier"),
+        )).id();
+
+        // Run the system once
+        app.world_mut().run_system_once(promote_pending_skin_init).unwrap();
+        app.update();
+
+        assert!(app.world().get::<HeroSkinRoot>(entity).is_some());
+        assert!(app.world().get::<PendingHeroSkinInit>(entity).is_none());
+    }
 
     #[test]
     fn change_skin_event_stores_entity_and_id() {

@@ -4,6 +4,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::scene::SceneRoot;
 use bevy_hanabi::ParticleEffect;
 use crate::game::{DisplayName, GameWorld, Respawning, Team, TeamSide};
+use crate::skins::swap::{PendingHeroSkinInit, HeroSkinRootSlug};
 use crate::vfx::effects::VfxAssets;
 use crate::heroes::abilities::{ActiveMineCount, ChargeIndicator, ChargeIndicatorAssets};
 use crate::heroes::definition::HeroDefinition;
@@ -176,6 +177,10 @@ pub fn spawn_player(
             }
         }
     }
+
+    commands.entity(player_entity)
+        .insert(PendingHeroSkinInit)
+        .insert(HeroSkinRootSlug(def.slug));
 }
 
 /// Apply yaw from mouse input to the player body each frame.
