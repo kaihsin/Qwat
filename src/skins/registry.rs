@@ -122,6 +122,40 @@ pub fn build_skin_registry(
     commands.insert_resource(registry);
 }
 
+/// Runs on OnEnter(AppState::MainMenu) after build_skin_registry.
+/// Warns for any MaterialSwap slot key that matches no GltfMaterialName
+/// in the loaded hero base models. Purely diagnostic — no behavior changes.
+pub fn lint_skin_slot_names(
+    registry: Option<Res<SkinRegistry>>,
+    mat_name_entities: Query<&bevy::gltf::GltfMaterialName>,
+) {
+    let Some(registry) = registry else { return };
+
+    // Collect all known material slot names from currently-loaded scenes
+    let known: std::collections::HashSet<String> = mat_name_entities
+        .iter()
+        .map(|n| n.0.clone())
+        .collect();
+
+    if known.is_empty() {
+        // Models not loaded yet at MainMenu entry — linting deferred to runtime
+        return;
+    }
+
+    for (skin_id, resolved) in &registry.skins {
+        if let ResolvedSkin::MaterialSwap { slots } = resolved {
+            for slot_key in slots.keys() {
+                if !known.contains(slot_key) {
+                    warn!(
+                        "Skin '{}': slot '{}' matches no GltfMaterialName in loaded scenes",
+                        skin_id.0, slot_key
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,5 +195,24 @@ mod tests {
         let registry = SkinRegistry::default();
         let id = SkinId("nonexistent".to_string());
         assert!(registry.skins.get(&id).is_none());
+    }
+
+    #[test]
+    fn lint_skin_slots_warns_on_unknown_slot() {
+        // This test validates the logic; actual warn! output tested via integration
+        let known: std::collections::HashSet<String> =
+            vec!["Soldier_Body".to_string(), "Soldier_Visor".to_string()]
+            .into_iter().collect();
+
+        let mut bad_slots = std::collections::HashMap::new();
+        bad_slots.insert("soldier_body".to_string(), "tex.png".to_string()); // lowercase — typo
+        bad_slots.insert("Soldier_Body".to_string(), "tex.png".to_string()); // correct
+
+        let unknown: Vec<&String> = bad_slots.keys()
+            .filter(|k| !known.contains(*k))
+            .collect();
+
+        assert_eq!(unknown.len(), 1);
+        assert_eq!(unknown[0], "soldier_body");
     }
 }

@@ -13,7 +13,8 @@ impl Plugin for SkinPlugin {
             .add_message::<swap::ChangeSkin>()
             .add_systems(
                 OnEnter(AppState::MainMenu),
-                registry::build_skin_registry,
+                (registry::build_skin_registry,
+                 registry::lint_skin_slot_names).chain(),
             )
             .add_systems(
                 SpawnScene,
