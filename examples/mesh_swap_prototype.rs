@@ -8,11 +8,11 @@
 //! - Animation continues uninterrupted after the swap
 //! - No panics; no black/invisible meshes
 //!
-//! NOTE: Requires assets/proto/base.glb and assets/proto/skin_a.glb.
+//! NOTE: Requires proto/base.glb and proto/skin_a.glb.
 //! These are minimal Blender capsule meshes with identical armatures (single bone is sufficient).
 
 use bevy::prelude::*;
-use bevy_mesh::skinning::SkinnedMesh;
+use bevy_mesh::skinning::SkinnedMesh; // not re-exported via bevy::prelude in Bevy 0.18
 
 fn main() {
     App::new()
@@ -37,7 +37,7 @@ fn trigger_swap_on_space(
     asset_server: Res<AssetServer>,
     mut commands: Commands,
     skinned: Query<Entity, With<SkinnedMesh>>,
-    armature: Query<Entity, With<Name>>,
+    armature: Query<Entity, (With<Name>, With<SceneRoot>)>,
 ) {
     if keys.just_pressed(KeyCode::Space) {
         // Despawn current skinned meshes
@@ -48,6 +48,7 @@ fn trigger_swap_on_space(
         if let Ok(root) = armature.single() {
             let scene: Handle<Scene> = asset_server.load("proto/skin_a.glb#Scene0");
             commands.entity(root).with_child(SceneRoot(scene));
+            info!("Mesh swapped successfully");
         }
     }
 }
