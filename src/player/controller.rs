@@ -64,6 +64,7 @@ pub fn spawn_player(
     mut commands: Commands,
     existing: Query<(), With<Player>>,
     selected: Option<Res<SelectedHero>>,
+    selected_skin: Option<Res<crate::ui::SelectedSkinId>>,
     charge_assets: Option<Res<ChargeIndicatorAssets>>,
     hero_model_assets: Option<Res<crate::heroes::HeroModelAssets>>,
 ) {
@@ -73,6 +74,11 @@ pub fn spawn_player(
         .as_ref()
         .map(|s| s.0)
         .unwrap_or(&crate::heroes::roster::soldier::SOLDIER);
+
+    let active_skin = selected_skin
+        .as_ref()
+        .and_then(|s| s.skin_id.clone())
+        .unwrap_or_else(|| crate::skins::registry::SkinId::default_for(def.slug));
 
     let player_entity = commands
         .spawn((
@@ -115,7 +121,11 @@ pub fn spawn_player(
                     reload_timer: 0.0,
                     reloading: false,
                 },
-                HeroInstance::new(def),
+                {
+                    let mut instance = HeroInstance::new(def);
+                    instance.active_skin = active_skin;
+                    instance
+                },
                 Health::new(def.max_hp),
                 ActiveMineCount::default(),
                 SprintAbility::default(),

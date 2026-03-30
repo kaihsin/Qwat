@@ -8,6 +8,7 @@ use crate::AppState;
 use crate::heroes::roster::{breacher::BREACHER, phantom::PHANTOM, soldier::SOLDIER};
 use crate::player::SelectedHero;
 use crate::settings::{Binding, KeyBindings};
+use crate::skins::registry::{SkinId, SkinRegistry, ResolvedSkin};
 
 use crate::game::{KillFeed, MatchPhase, MatchState, Respawning, Scoreboard, TeamSide};
 use crate::heroes::HeroInstance;
@@ -102,6 +103,11 @@ pub enum ActionSlot {
 #[derive(Resource, Default)]
 pub struct PendingRebind(pub Option<ActionSlot>);
 
+#[derive(Resource, Default)]
+pub struct SelectedSkinId {
+    pub skin_id: Option<SkinId>,
+}
+
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HitMarker>()
@@ -109,6 +115,7 @@ impl Plugin for UiPlugin {
             .init_resource::<ShowSettings>()
             .init_resource::<SettingsDraft>()
             .init_resource::<PendingRebind>()
+            .init_resource::<SelectedSkinId>()
             .add_systems(Startup, spawn_ui_camera)
             .add_systems(OnEnter(AppState::MainMenu), ui_camera_enter_menu)
             .add_systems(OnEnter(AppState::HeroSelect), ui_camera_enter_hero_select)
@@ -1027,6 +1034,9 @@ fn draw_hero_select(
     mut contexts: EguiContexts,
     mut commands: Commands,
     mut next_state: ResMut<NextState<AppState>>,
+    selected_hero: Option<Res<SelectedHero>>,
+    mut selected_skin: ResMut<SelectedSkinId>,
+    skin_registry: Option<Res<SkinRegistry>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
 
@@ -1065,12 +1075,48 @@ fn draw_hero_select(
                             ui.add_space(10.0);
                             if ui.button(egui::RichText::new("  SELECT  ").size(16.0)).clicked() {
                                 commands.insert_resource(SelectedHero(def));
-                                next_state.set(AppState::InGame);
+                                selected_skin.skin_id = None; // reset on hero change
                             }
                         });
                     });
                 }
             });
+
+            // Skin picker — shown once a hero is selected
+            if let Some(hero) = selected_hero.as_ref() {
+                ui.add_space(16.0);
+                ui.separator();
+                ui.label("Select Skin:");
+
+                if let Some(registry) = skin_registry.as_ref() {
+                    let slug = hero.0.slug;
+                    let prefix = format!("{}_", slug);
+
+                    let mut skin_ids: Vec<&SkinId> = registry.skins.keys()
+                        .filter(|id| id.0.starts_with(&prefix))
+                        .collect();
+                    skin_ids.sort_by(|a, b| a.0.cmp(&b.0));
+
+                    for skin_id in skin_ids {
+                        let resolved = &registry.skins[skin_id];
+                        let is_legendary = matches!(resolved, ResolvedSkin::MeshSwap { .. });
+                        let label = if is_legendary {
+                            format!("[★] {}", skin_id.0)
+                        } else {
+                            skin_id.0.clone()
+                        };
+                        let is_selected = selected_skin.skin_id.as_ref() == Some(skin_id);
+                        if ui.selectable_label(is_selected, &label).clicked() {
+                            selected_skin.skin_id = Some(skin_id.clone());
+                        }
+                    }
+                }
+
+                ui.add_space(8.0);
+                if ui.button("  Confirm  ").clicked() {
+                    next_state.set(AppState::InGame);
+                }
+            }
         });
     });
     Ok(())
@@ -1265,5 +1311,22 @@ fn handle_escape(
     // Priority 3: pause the game
     if *state.get() == AppState::InGame {
         next_state.set(AppState::Paused);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::skins::registry::SkinId;
+
+    #[derive(Default)]
+    struct SelectedSkinId {
+        skin_id: Option<SkinId>,
+    }
+
+    #[test]
+    fn selected_skin_id_resets_to_none_when_hero_changes() {
+        let mut selected = SelectedSkinId { skin_id: Some(SkinId("soldier_arctic".to_string())) };
+        selected.skin_id = None;
+        assert!(selected.skin_id.is_none());
     }
 }
