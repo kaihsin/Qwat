@@ -1095,7 +1095,17 @@ fn draw_hero_select(
                     let mut skin_ids: Vec<&SkinId> = registry.skins.keys()
                         .filter(|id| id.0.starts_with(&prefix))
                         .collect();
-                    skin_ids.sort_by(|a, b| a.0.cmp(&b.0));
+                    skin_ids.sort_by(|a, b| {
+                        let tier_rank = |id: &&SkinId| -> u8 {
+                            match registry.skins.get(*id) {
+                                Some(ResolvedSkin::MeshSwap { .. }) => 2,
+                                _ => {
+                                    if id.0.ends_with("_default") { 0 } else { 1 }
+                                }
+                            }
+                        };
+                        tier_rank(a).cmp(&tier_rank(b)).then_with(|| a.0.cmp(&b.0))
+                    });
 
                     for skin_id in skin_ids {
                         let resolved = &registry.skins[skin_id];
@@ -1316,12 +1326,8 @@ fn handle_escape(
 
 #[cfg(test)]
 mod tests {
+    use super::SelectedSkinId;
     use crate::skins::registry::SkinId;
-
-    #[derive(Default)]
-    struct SelectedSkinId {
-        skin_id: Option<SkinId>,
-    }
 
     #[test]
     fn selected_skin_id_resets_to_none_when_hero_changes() {
