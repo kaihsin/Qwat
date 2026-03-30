@@ -1,3 +1,5 @@
+#![allow(dead_code)] // components forward-declared for Tasks 8-9
+
 use bevy::prelude::*;
 use std::collections::HashMap;
 use crate::skins::registry::SkinId;
