@@ -5,6 +5,7 @@ use bevy::scene::SceneRoot;
 
 use crate::game::{DisplayName, GameWorld, Respawning, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
+use crate::skins::swap::{PendingHeroSkinInit, HeroSkinRootSlug};
 use crate::weapons::damage::{Health, HeadZone};
 use crate::weapons::hitscan::{Weapon, WeaponType};
 
@@ -21,14 +22,12 @@ pub struct BotController {
 /// Spawn all bots.
 pub fn spawn_bots(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     spawn_points: Query<(&SpawnPoint, &Transform)>,
     existing: Query<(), (With<GameWorld>, With<BotController>)>,
     hero_model_assets: Res<crate::heroes::HeroModelAssets>,
 ) {
     if !existing.is_empty() { return; }
-    let mesh = meshes.add(Capsule3d::new(0.4, 1.0));
 
     let names = ["Bot Alpha", "Bot Bravo", "Bot Charlie", "Bot Delta"];
 
@@ -67,7 +66,6 @@ pub fn spawn_bots(
                 ),
                 (
                     GlobalTransform::default(),
-                    Mesh3d(mesh.clone()),
                     MeshMaterial3d(bot_mat),
                     Visibility::Visible,
                     InheritedVisibility::default(),
@@ -97,8 +95,8 @@ pub fn spawn_bots(
             ))
             .id();
 
-        // Attach hero model if available (currently None for all heroes)
-        if let Some(path) = crate::heroes::roster::soldier::SOLDIER.model_path {
+        // Attach hero model and register with skin system
+        if let Some(path) = SOLDIER.model_path {
             if let Some(handle) = hero_model_assets.0.get(path) {
                 commands.entity(bot_entity).with_child((
                     SceneRoot(handle.clone()),
@@ -107,6 +105,9 @@ pub fn spawn_bots(
                 ));
             }
         }
+        commands.entity(bot_entity)
+            .insert(PendingHeroSkinInit)
+            .insert(HeroSkinRootSlug(SOLDIER.slug));
     }
 }
 
