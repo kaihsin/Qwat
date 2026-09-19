@@ -1,6 +1,7 @@
 //! Procedural Minecraft-style character rig. See rfcs/012-blocky-characters.md.
 
 pub mod skin;
+pub mod rig;
 
 use bevy::prelude::*;
 
