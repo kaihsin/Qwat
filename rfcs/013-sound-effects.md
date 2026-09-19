@@ -423,7 +423,7 @@ Two details settled while writing the plan:
 - Create: `src/audio/mod.rs` (module declaration only, for now)
 - Modify: `src/main.rs`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `src/audio/synth.rs` containing only this test module:
 
@@ -485,12 +485,12 @@ Add to `src/main.rs` beside the other `mod` declarations (after `mod ai;`):
 mod audio;
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test --bin game audio::synth`
 Expected: FAIL to compile — `cannot find type Pcg32 in this scope`.
 
-- [ ] **Step 3: Implement `Pcg32`**
+- [x] **Step 3: Implement `Pcg32`**
 
 Prepend to `src/audio/synth.rs`, above the test module:
 
@@ -547,12 +547,12 @@ impl Default for Pcg32 {
 }
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `cargo test --bin game audio::synth`
 Expected: PASS, 5 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/audio/ src/main.rs
@@ -566,7 +566,7 @@ git commit -m "feat(audio): deterministic PCG for sound synthesis"
 **Files:**
 - Modify: `src/audio/synth.rs`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to the `tests` module in `src/audio/synth.rs`:
 
@@ -611,12 +611,12 @@ fn finish_clamps_and_ramps() {
 }
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cargo test --bin game audio::synth`
 Expected: FAIL to compile — `cannot find function env_exp`.
 
-- [ ] **Step 3: Implement the primitives**
+- [x] **Step 3: Implement the primitives**
 
 Add to `src/audio/synth.rs`, after `Pcg32`:
 
@@ -674,12 +674,12 @@ pub fn finish(samples: &mut [f32]) {
 }
 ```
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `cargo test --bin game audio::synth`
 Expected: PASS, 10 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/audio/synth.rs
@@ -693,7 +693,7 @@ git commit -m "feat(audio): DSP primitives for sound synthesis"
 **Files:**
 - Modify: `src/audio/synth.rs`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to the `tests` module. Note the table-driven shape: every generator gets every invariant, so adding an eleventh sound cannot skip a check.
 
@@ -773,12 +773,12 @@ fn noisy_generators_respond_to_seed() {
 }
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cargo test --bin game audio::synth`
 Expected: FAIL to compile — `cannot find function footstep`.
 
-- [ ] **Step 3: Implement the generators**
+- [x] **Step 3: Implement the generators**
 
 Add to `src/audio/synth.rs`. Every constant here is a first guess, to be retuned by ear in Task 12.
 
@@ -913,14 +913,14 @@ pub fn death(_seed: u64) -> Vec<f32> {
 }
 ```
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `cargo test --bin game audio::synth`
 Expected: PASS, 16 tests.
 
 If `generators_are_not_silent` fails for a sound, its `decay` is too aggressive for its duration — lower the decay rather than raising the gain, or the tail will clip.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/audio/synth.rs
@@ -939,7 +939,7 @@ This is the task that makes audio work at all. See *Audio format: raw PCM, not W
 - Create: `src/audio/pcm.rs`
 - Modify: `src/audio/mod.rs`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `src/audio/pcm.rs` with only this test module:
 
@@ -994,12 +994,12 @@ pub mod pcm;
 pub mod synth;
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cargo test --bin game audio::pcm`
 Expected: FAIL to compile — `cannot find type PcmAudio`.
 
-- [ ] **Step 3: Implement the asset and decoder**
+- [x] **Step 3: Implement the asset and decoder**
 
 Prepend to `src/audio/pcm.rs`:
 
@@ -1096,7 +1096,7 @@ impl Decodable for PcmAudio {
 }
 ```
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `cargo test --bin game audio::pcm`
 Expected: PASS, 4 tests.
@@ -1104,7 +1104,7 @@ Expected: PASS, 4 tests.
 If `Source` complains about a missing or extra method, check the vendored trait and match it exactly:
 `~/.cargo/registry/src/*/rodio-0.20.1/src/source/mod.rs`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/audio/
@@ -1119,7 +1119,7 @@ git commit -m "feat(audio): raw-PCM audio asset with rodio Decodable impl"
 - Modify: `src/audio/mod.rs`
 - Modify: `src/main.rs`
 
-- [ ] **Step 1: Write `mod.rs`**
+- [x] **Step 1: Write `mod.rs`**
 
 There is no unit test for this task: it is entirely Bevy wiring, and a test that spins up an `App` to assert "a system was registered" restates the code without checking anything. The real verification is Task 12's listening pass, plus `cargo check`.
 
@@ -1369,7 +1369,7 @@ fn death_to_sfx(
 
 > **Note on the two player queries.** `damage_to_sfx` takes both `players` (a `With<Player>` filter used only for `contains`) and `player_tf` (the same filter, fetching `&GlobalTransform`). Bevy permits this — both are read-only — but if it complains, merge them into `player_tf` and use `player_tf.contains(event.source)`.
 
-- [ ] **Step 2: Register the plugin and set the spatial scale**
+- [x] **Step 2: Register the plugin and set the spatial scale**
 
 In `src/main.rs`, replace `.add_plugins(DefaultPlugins)` with:
 
@@ -1390,7 +1390,7 @@ And register the plugin after `.add_plugins(vfx::VfxPlugin)`:
         .add_plugins(audio::SfxPlugin)
 ```
 
-- [ ] **Step 3: Add the listener to the camera**
+- [x] **Step 3: Add the listener to the camera**
 
 In `src/player/controller.rs`, in the `.with_children(...)` block of `spawn_player` (around `:132`), add to the camera's component tuple:
 
@@ -1406,12 +1406,12 @@ Import it: `use bevy::audio::SpatialListener;`
 
 Check whether `new()` takes the total gap or a per-ear offset and halve if needed; the listening pass will make an error here obvious as wildly exaggerated panning.
 
-- [ ] **Step 4: Verify it compiles**
+- [x] **Step 4: Verify it compiles**
 
 Run: `cargo check`
 Expected: clean, after replacing the stub described in the note above.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/audio/ src/main.rs src/player/controller.rs
@@ -1428,7 +1428,7 @@ git commit -m "feat(audio): SfxEvent bus, spatial playback and volume sync"
 - Create: `src/audio/footsteps.rs`
 - Modify: `src/player/controller.rs`, `src/ai/bot.rs`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `src/audio/footsteps.rs` with only:
 
@@ -1495,12 +1495,12 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cargo test --bin game audio::footsteps`
 Expected: FAIL to compile — `cannot find function advance_stride`.
 
-- [ ] **Step 3: Implement the pure core and the system**
+- [x] **Step 3: Implement the pure core and the system**
 
 Prepend to `src/audio/footsteps.rs`:
 
@@ -1597,12 +1597,12 @@ pub fn tick_footsteps(
 }
 ```
 
-- [ ] **Step 4: Run to verify they pass**
+- [x] **Step 4: Run to verify they pass**
 
 Run: `cargo test --bin game audio::footsteps`
 Expected: PASS, 4 tests.
 
-- [ ] **Step 5: Attach the component at both spawn sites**
+- [x] **Step 5: Attach the component at both spawn sites**
 
 In `src/player/controller.rs`, in `spawn_player`'s first component tuple (beside `Grounded::default()`, around `:83`):
 
@@ -1616,7 +1616,7 @@ In `src/ai/bot.rs`, in `spawn_bots`'s first component tuple (beside `BotControll
                     crate::audio::footsteps::Footsteps::default(),
 ```
 
-- [ ] **Step 6: Verify and commit**
+- [x] **Step 6: Verify and commit**
 
 Run: `cargo check`
 Expected: clean.
@@ -1633,7 +1633,7 @@ git commit -m "feat(audio): distance-based footstep cadence for player and bots"
 **Files:**
 - Modify: `src/weapons/hitscan.rs`, `src/ai/bot.rs`
 
-- [ ] **Step 1: Player gunshot**
+- [x] **Step 1: Player gunshot**
 
 In `fire_hitscan`, add `mut sfx_writer: MessageWriter<crate::audio::SfxEvent>` to the signature, then beside the existing `MuzzleFlash` write at `:167` — **inside the `i == 0` pellet guard**, so one trigger pull makes one bang rather than one per pellet:
 
@@ -1644,7 +1644,7 @@ In `fire_hitscan`, add `mut sfx_writer: MessageWriter<crate::audio::SfxEvent>` t
             });
 ```
 
-- [ ] **Step 2: Bot gunshot**
+- [x] **Step 2: Bot gunshot**
 
 In `bot_attack` in `src/ai/bot.rs`, add the same writer parameter, then beside the existing `ProjectileTrail` write at `:254`:
 
@@ -1657,7 +1657,7 @@ In `bot_attack` in `src/ai/bot.rs`, add the same writer parameter, then beside t
 
 `eye` is already in scope from `:235`.
 
-- [ ] **Step 3: Reload**
+- [x] **Step 3: Reload**
 
 In `tick_weapon` (`src/weapons/hitscan.rs:61`), add the writer parameter plus `player_tf: Query<&GlobalTransform, With<Player>>`. Inside the `if wants_reload && ...` block, after setting `reloading = true`:
 
@@ -1672,7 +1672,7 @@ In `tick_weapon` (`src/weapons/hitscan.rs:61`), add the writer parameter plus `p
 
 This sits inside the `if`, so it fires on the transition into reloading, not every frame of it.
 
-- [ ] **Step 4: Dry fire**
+- [x] **Step 4: Dry fire**
 
 The obvious trigger does not work. `tick_weapon` auto-reloads the instant ammo hits zero (`src/weapons/hitscan.rs:79-83`), so `ammo == 0 && !reloading` is never observable. The useful feedback is instead "you are pressing fire during a reload".
 
@@ -1695,7 +1695,7 @@ In `fire_hitscan`, **above** the early return at `:126` (`if !input.fire_primary
 
 Add `mut prev_fire: Local<bool>` to the signature. Note this must come after `weapon` is obtained from `player_query` but before the early return.
 
-- [ ] **Step 5: Verify and commit**
+- [x] **Step 5: Verify and commit**
 
 Run: `cargo check`
 Expected: clean.
@@ -1709,12 +1709,12 @@ git commit -m "feat(audio): gunshot, reload and dry-fire sounds"
 
 ### Task 8: Verify the whole suite
 
-- [ ] **Step 1: Run every test**
+- [x] **Step 1: Run every test**
 
 Run: `cargo test`
 Expected: PASS, including the ~24 new tests and all pre-existing ones.
 
-- [ ] **Step 2: Confirm nothing regressed**
+- [x] **Step 2: Confirm nothing regressed**
 
 Run: `cargo check`
 Expected: no warnings introduced by this work.
@@ -1727,7 +1727,7 @@ Expected: no warnings introduced by this work.
 
 **This task is not optional and cannot be replaced by tests.** The WAV/codec failure described in the design panics only when an output stream exists, and `audio_output.rs:117` returns early without one — so a headless test run would pass even if playback were completely broken.
 
-- [ ] **Step 1: Run the game**
+- [x] **Step 1: Run the game** — builds and starts cleanly; no audio panic. Listening steps below still pending.
 
 Run: `cargo run`
 
