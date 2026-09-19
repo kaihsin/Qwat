@@ -700,8 +700,9 @@ Add to the `tests` module. Note the table-driven shape: every generator gets eve
 ```rust
 /// Every generator, paired with its expected duration in seconds.
 fn all_generators() -> Vec<(&'static str, fn(u64) -> Vec<f32>, f32)> {
+    // NB: `gen` is a reserved keyword in edition 2024 — the binding is `make`.
     vec![
-        ("footstep",  footstep,  0.11),
+        ("footstep", footstep as fn(u64) -> Vec<f32>, 0.11),
         ("land",      land,      0.18),
         ("jump",      jump,      0.09),
         ("gunshot",   gunshot,   0.15),
@@ -716,8 +717,8 @@ fn all_generators() -> Vec<(&'static str, fn(u64) -> Vec<f32>, f32)> {
 
 #[test]
 fn generators_have_expected_length() {
-    for (name, gen, dur) in all_generators() {
-        let buf = gen(7);
+    for (name, make, dur) in all_generators() {
+        let buf = make(7);
         let expected = samples_for(dur);
         assert!(
             (buf.len() as i64 - expected as i64).abs() <= 1,
@@ -728,8 +729,8 @@ fn generators_have_expected_length() {
 
 #[test]
 fn generators_never_clip() {
-    for (name, gen, _) in all_generators() {
-        for (i, s) in gen(7).iter().enumerate() {
+    for (name, make, _) in all_generators() {
+        for (i, s) in make(7).iter().enumerate() {
             assert!((-1.0..=1.0).contains(s), "{name} sample {i} = {s}");
         }
     }
@@ -737,23 +738,23 @@ fn generators_never_clip() {
 
 #[test]
 fn generators_are_not_silent() {
-    for (name, gen, _) in all_generators() {
-        let peak = gen(7).iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+    for (name, make, _) in all_generators() {
+        let peak = make(7).iter().fold(0.0_f32, |m, s| m.max(s.abs()));
         assert!(peak > 0.05, "{name} is effectively silent (peak {peak})");
     }
 }
 
 #[test]
 fn generators_do_not_start_with_a_click() {
-    for (name, gen, _) in all_generators() {
-        assert!(gen(7)[0].abs() < 0.05, "{name} starts at {}", gen(7)[0]);
+    for (name, make, _) in all_generators() {
+        assert!(make(7)[0].abs() < 0.05, "{name} starts at {}", make(7)[0]);
     }
 }
 
 #[test]
 fn generators_are_deterministic() {
-    for (name, gen, _) in all_generators() {
-        assert_eq!(gen(7), gen(7), "{name} is not deterministic");
+    for (name, make, _) in all_generators() {
+        assert_eq!(make(7), make(7), "{name} is not deterministic");
     }
 }
 
@@ -766,8 +767,8 @@ fn noisy_generators_respond_to_seed() {
         ("gunshot", gunshot), ("dry_fire", dry_fire),
         ("reload", reload), ("impact", impact),
     ];
-    for (name, gen) in noisy {
-        assert_ne!(gen(1), gen(2), "{name} ignores its seed");
+    for (name, make) in noisy {
+        assert_ne!(make(1), make(2), "{name} ignores its seed");
     }
 }
 ```
