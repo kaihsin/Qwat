@@ -12,6 +12,13 @@ const PROJECTILE_RADIUS: f32 = 0.08;
 const HEAD_PROBE_RADIUS: f32 = 0.0;
 /// How far past a body hit to keep testing for the head (≈ capsule diameter).
 const HEAD_TEST_REACH: f32 = 0.8;
+/// Half-height of the head cube (8 px tall) centered on the head sphere.
+const HEAD_HALF_HEIGHT: f32 = 4.0 * crate::character::rig::PX;
+
+/// True if a projectile entering the body at `entry` could have reached the head without passing through the torso.
+pub fn enters_at_head_height(entry: Vec3, head_center: Vec3) -> bool {
+    entry.y >= head_center.y - HEAD_HALF_HEIGHT
+}
 
 /// True if the segment start→end, inflated by `probe_r`, intersects the sphere.
 pub fn segment_hits_sphere(start: Vec3, end: Vec3, probe_r: f32, center: Vec3, radius: f32) -> bool {
@@ -130,8 +137,11 @@ pub fn move_projectiles(
                     .find(|(_, child_of, _)| child_of.parent() == hit.entity)
                     .is_some_and(|(_, _, head_gt)| {
                         let start = transform.translation;
+                        let head_center = head_gt.translation();
+                        let entry = start + *direction * hit.distance;
                         let end = start + *direction * (hit.distance + HEAD_TEST_REACH);
-                        segment_hits_sphere(start, end, HEAD_PROBE_RADIUS, head_gt.translation(), crate::character::rig::HEAD_RADIUS)
+                        segment_hits_sphere(start, end, HEAD_PROBE_RADIUS, head_center, crate::character::rig::HEAD_RADIUS)
+                            && enters_at_head_height(entry, head_center)
                     });
                 damage_writer.write(DamageEvent {
                     target: hit.entity,
@@ -189,5 +199,26 @@ mod tests {
     fn upper_chest_shot_is_not_a_headshot() {
         // Head cube bottom is 0.45; y = 0.40 is chest.
         assert!(!segment_hits_sphere(Vec3::new(0.0, 0.40, -5.0), Vec3::new(0.0, 0.40, 5.0), 0.0, HEAD, HEAD_RADIUS));
+    }
+
+    #[test]
+    fn upward_chest_entry_is_not_a_headshot() {
+        assert!(!enters_at_head_height(Vec3::new(0.0, 0.35, 0.0), HEAD));
+    }
+
+    #[test]
+    fn level_head_entry_counts() {
+        assert!(enters_at_head_height(Vec3::new(0.0, HEAD_CENTER_Y, 0.0), HEAD));
+    }
+
+    #[test]
+    fn top_down_entry_counts() {
+        assert!(enters_at_head_height(Vec3::new(0.0, 0.95, 0.0), HEAD));
+    }
+
+    #[test]
+    fn entry_just_below_head_cube_is_body() {
+        let y = HEAD_CENTER_Y - 0.225 - 0.01;
+        assert!(!enters_at_head_height(Vec3::new(0.0, y, 0.0), HEAD));
     }
 }
