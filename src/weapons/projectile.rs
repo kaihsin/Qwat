@@ -5,6 +5,21 @@ use bevy::prelude::*;
 use crate::weapons::damage::DamageEvent;
 
 const HEADSHOT_MULTIPLIER: f32 = 1.5;
+/// Radius of the sphere swept along each projectile's path.
+const PROJECTILE_RADIUS: f32 = 0.08;
+/// Probe radius for the analytic head test. 0: HEAD_RADIUS (0.25) already exceeds the
+/// head cube's half-size, and any probe would credit upper-chest hits as headshots.
+const HEAD_PROBE_RADIUS: f32 = 0.0;
+/// How far past a body hit to keep testing for the head (≈ capsule diameter).
+const HEAD_TEST_REACH: f32 = 0.8;
+
+/// True if the segment start→end, inflated by `probe_r`, intersects the sphere.
+pub fn segment_hits_sphere(start: Vec3, end: Vec3, probe_r: f32, center: Vec3, radius: f32) -> bool {
+    let seg = end - start;
+    let len2 = seg.length_squared();
+    let t = if len2 > 0.0 { ((center - start).dot(seg) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    (start + seg * t).distance(center) <= radius + probe_r
+}
 
 /// Pre-built mesh + materials for projectiles — created once at startup.
 #[derive(Resource)]
@@ -53,7 +68,7 @@ pub fn move_projectiles(
     mut projectile_query: Query<(Entity, &mut Projectile, &mut Transform)>,
     spatial_query: SpatialQuery,
     has_health: Query<(), With<crate::weapons::damage::Health>>,
-    head_zones: Query<(Entity, &ChildOf), With<crate::weapons::damage::HeadZone>>,
+    head_zones: Query<(Entity, &ChildOf, &GlobalTransform), With<crate::weapons::damage::HeadZone>>,
     time: Res<Time>,
     mut damage_writer: MessageWriter<DamageEvent>,
 ) {
@@ -80,15 +95,15 @@ pub fn move_projectiles(
         // Child colliders are independent physics entities in avian3d and are NOT
         // automatically excluded by filtering on the parent entity alone.
         let source_hz = head_zones.iter()
-            .find(|(_, child_of)| child_of.parent() == projectile.source)
-            .map(|(e, _)| e);
+            .find(|(_, child_of, _)| child_of.parent() == projectile.source)
+            .map(|(e, _, _)| e);
         let filter = match source_hz {
             Some(hz) => SpatialQueryFilter::from_excluded_entities([projectile.source, entity, hz]),
             None     => SpatialQueryFilter::from_excluded_entities([projectile.source, entity]),
         };
 
         if let Some(hit) = spatial_query.cast_shape(
-            &Collider::sphere(0.08),
+            &Collider::sphere(PROJECTILE_RADIUS),
             transform.translation,
             Quat::IDENTITY,
             direction,
@@ -98,7 +113,7 @@ pub fn move_projectiles(
             },
             &filter,
         ) {
-            if let Ok((_, child_of)) = head_zones.get(hit.entity) {
+            if let Ok((_, child_of, _)) = head_zones.get(hit.entity) {
                 // Hit the head zone child — resolve to parent, apply multiplier
                 damage_writer.write(DamageEvent {
                     target: child_of.parent(),
@@ -108,12 +123,21 @@ pub fn move_projectiles(
                 });
                 commands.entity(entity).despawn();
             } else if has_health.contains(hit.entity) {
-                // Hit body directly
+                // The head sphere sits mostly inside the body capsule, so a body hit
+                // may still have crossed the head: test the path analytically.
+                let head_hit = head_zones
+                    .iter()
+                    .find(|(_, child_of, _)| child_of.parent() == hit.entity)
+                    .is_some_and(|(_, _, head_gt)| {
+                        let start = transform.translation;
+                        let end = start + *direction * (hit.distance + HEAD_TEST_REACH);
+                        segment_hits_sphere(start, end, HEAD_PROBE_RADIUS, head_gt.translation(), crate::character::rig::HEAD_RADIUS)
+                    });
                 damage_writer.write(DamageEvent {
                     target: hit.entity,
-                    amount: projectile.damage,
+                    amount: if head_hit { projectile.damage * HEADSHOT_MULTIPLIER } else { projectile.damage },
                     source: projectile.source,
-                    is_headshot: false,
+                    is_headshot: head_hit,
                 });
                 commands.entity(entity).despawn();
             } else {
@@ -128,11 +152,42 @@ pub fn move_projectiles(
 
 #[cfg(test)]
 mod tests {
-    use super::HEADSHOT_MULTIPLIER;
+    use super::*;
 
     #[test]
     fn headshot_multiplier_constant_is_correct() {
         // 1.5× headshot multiplier — spec requirement
         assert!((HEADSHOT_MULTIPLIER - 1.5).abs() < f32::EPSILON);
+    }
+
+    use crate::character::rig::{HEAD_CENTER_Y, HEAD_RADIUS};
+
+    const HEAD: Vec3 = Vec3::new(0.0, HEAD_CENTER_Y, 0.0);
+
+    #[test]
+    fn segment_through_center_hits() {
+        assert!(segment_hits_sphere(Vec3::new(0.0, HEAD_CENTER_Y, -5.0), Vec3::new(0.0, HEAD_CENTER_Y, 5.0), 0.08, HEAD, HEAD_RADIUS));
+    }
+
+    #[test]
+    fn segment_just_outside_misses() {
+        let y = HEAD_CENTER_Y + HEAD_RADIUS + 0.08 + 0.01;
+        assert!(!segment_hits_sphere(Vec3::new(0.0, y, -5.0), Vec3::new(0.0, y, 5.0), 0.08, HEAD, HEAD_RADIUS));
+    }
+
+    #[test]
+    fn segment_ending_short_misses() {
+        assert!(!segment_hits_sphere(Vec3::new(0.0, HEAD_CENTER_Y, -5.0), Vec3::new(0.0, HEAD_CENTER_Y, -1.0), 0.08, HEAD, HEAD_RADIUS));
+    }
+
+    #[test]
+    fn torso_height_shot_is_not_a_headshot() {
+        assert!(!segment_hits_sphere(Vec3::new(0.0, 0.2, -5.0), Vec3::new(0.0, 0.2, 5.0), 0.0, HEAD, HEAD_RADIUS));
+    }
+
+    #[test]
+    fn upper_chest_shot_is_not_a_headshot() {
+        // Head cube bottom is 0.45; y = 0.40 is chest.
+        assert!(!segment_hits_sphere(Vec3::new(0.0, 0.40, -5.0), Vec3::new(0.0, 0.40, 5.0), 0.0, HEAD, HEAD_RADIUS));
     }
 }
