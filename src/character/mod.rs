@@ -8,5 +8,8 @@ use bevy::prelude::*;
 pub struct CharacterPlugin;
 
 impl Plugin for CharacterPlugin {
-    fn build(&self, _app: &mut App) {}
+    fn build(&self, app: &mut App) {
+        app.init_resource::<rig::BlockyMeshes>()
+            .init_resource::<rig::BlockyMaterials>();
+    }
 }
