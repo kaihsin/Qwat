@@ -62,6 +62,8 @@ pub fn tick_weapon(
     input: Res<InputState>,
     time: Res<Time>,
     mut weapon_query: Query<&mut Weapon, With<crate::player::controller::Player>>,
+    player_tf: Query<&GlobalTransform, With<crate::player::controller::Player>>,
+    mut sfx_writer: MessageWriter<crate::audio::SfxEvent>,
 ) {
     let Ok(mut weapon) = weapon_query.single_mut() else { return };
 
@@ -80,6 +82,14 @@ pub fn tick_weapon(
     if wants_reload && weapon.ammo < weapon.max_ammo {
         weapon.reloading = true;
         weapon.reload_timer = weapon.reload_time;
+        // Inside the `if`, so this fires on the transition into reloading
+        // rather than on every frame of it.
+        if let Ok(tf) = player_tf.single() {
+            sfx_writer.write(crate::audio::SfxEvent {
+                kind: crate::audio::SfxKind::Reload,
+                position: tf.translation(),
+            });
+        }
     }
 }
 
@@ -94,6 +104,8 @@ pub fn fire_hitscan(
     assets: Option<Res<ProjectileAssets>>,
     mut commands: Commands,
     mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
+    mut sfx_writer: MessageWriter<crate::audio::SfxEvent>,
+    mut prev_fire: Local<bool>,
 ) {
     let Some(assets) = assets else { return };
     let Ok((player_entity, mut weapon, is_respawning)) = player_query.single_mut() else { return };
@@ -119,6 +131,21 @@ pub fn fire_hitscan(
             (active, range)
         })
         .unwrap_or((false, 10.0));
+
+    // Dry fire. Note the obvious condition (ammo == 0) is unreachable:
+    // tick_weapon auto-reloads the instant ammo hits zero, so `ammo == 0 &&
+    // !reloading` never holds. The useful cue is pressing fire *during* a
+    // reload. Rising edge only, so a held button clicks once, not every frame.
+    let fire_pressed_now = input.fire_primary && !*prev_fire;
+    *prev_fire = input.fire_primary;
+    if fire_pressed_now && weapon.reloading {
+        if let Ok(tf) = camera_query.single() {
+            sfx_writer.write(crate::audio::SfxEvent {
+                kind: crate::audio::SfxKind::DryFire,
+                position: tf.translation(),
+            });
+        }
+    }
 
     let can_fire = if ult_active { weapon.can_fire_ult() } else { weapon.can_fire() };
     if !input.fire_primary || !can_fire {
@@ -166,6 +193,10 @@ pub fn fire_hitscan(
         if i == 0 {
             vfx_writer.write(crate::vfx::VfxEvent::MuzzleFlash { origin, direction: base_dir });
             vfx_writer.write(crate::vfx::VfxEvent::ProjectileTrail { entity: projectile_entity });
+            sfx_writer.write(crate::audio::SfxEvent {
+                kind: crate::audio::SfxKind::Gunshot,
+                position: origin,
+            });
         }
     }
 

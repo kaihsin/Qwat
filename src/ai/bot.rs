@@ -203,6 +203,7 @@ pub fn bot_attack(
     assets: Option<Res<crate::weapons::projectile::ProjectileAssets>>,
     mut commands: Commands,
     mut vfx_writer: MessageWriter<crate::vfx::VfxEvent>,
+    mut sfx_writer: MessageWriter<crate::audio::SfxEvent>,
     time: Res<Time>,
 ) {
     let Some(assets) = assets else { return };
@@ -255,6 +256,10 @@ pub fn bot_attack(
 
         vfx_writer.write(crate::vfx::VfxEvent::ProjectileTrail {
             entity: projectile_entity,
+        });
+        sfx_writer.write(crate::audio::SfxEvent {
+            kind: crate::audio::SfxKind::Gunshot,
+            position: eye,
         });
 
         weapon.ammo -= 1;
