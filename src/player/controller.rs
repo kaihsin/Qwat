@@ -157,7 +157,7 @@ pub fn spawn_player(
         })
         .with_child((
             Collider::sphere(0.25),
-            Transform::from_xyz(0.0, 0.9, 0.0),
+            Transform::from_xyz(0.0, crate::character::rig::HEAD_CENTER_Y, 0.0),
             GlobalTransform::default(),
             HeadZone,
             GameWorld,

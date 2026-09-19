@@ -3,6 +3,8 @@ use bevy::prelude::*;
 use bevy::ecs::message::MessageWriter;
 use bevy::scene::SceneRoot;
 
+use crate::character::animation::{RigAim, RigMotion};
+use crate::character::rig::{BlockyMaterials, BlockyMeshes, PaletteMaterials, RigBuilder, HEAD_CENTER_Y};
 use crate::game::{DisplayName, GameWorld, Respawning, SpawnPoint, Team, TeamSide};
 use crate::heroes::roster::soldier::SOLDIER;
 use crate::weapons::damage::{Health, HeadZone};
@@ -26,9 +28,10 @@ pub fn spawn_bots(
     spawn_points: Query<(&SpawnPoint, &Transform)>,
     existing: Query<(), (With<GameWorld>, With<BotController>)>,
     hero_model_assets: Res<crate::heroes::HeroModelAssets>,
+    mut mesh_cache: ResMut<BlockyMeshes>,
+    mut rig_materials: ResMut<BlockyMaterials>,
 ) {
     if !existing.is_empty() { return; }
-    let mesh = meshes.add(Capsule3d::new(0.4, 1.0));
 
     let names = ["Bot Alpha", "Bot Bravo", "Bot Charlie", "Bot Delta"];
 
@@ -39,18 +42,13 @@ pub fn spawn_bots(
         .map(|(_, t)| t.translation)
         .collect();
 
+    let mut rig = RigBuilder::new(&mut mesh_cache, &mut meshes, PaletteMaterials::new(&mut rig_materials, &mut materials));
+
     for (i, name) in names.iter().enumerate() {
         let pos = red_spawns
             .get(i % red_spawns.len().max(1))
             .copied()
             .unwrap_or(Vec3::new(0.0, 2.0, -15.0 - i as f32 * 3.0));
-
-        // Each bot gets its own material handle so Thermal Sight can swap
-        // individual bot materials without affecting others.
-        let bot_mat = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.9, 0.4, 0.1),
-            ..default()
-        });
 
         let bot_entity = commands.spawn((
                 (
@@ -67,8 +65,6 @@ pub fn spawn_bots(
                 ),
                 (
                     GlobalTransform::default(),
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(bot_mat),
                     Visibility::Visible,
                     InheritedVisibility::default(),
                     ViewVisibility::default(),
@@ -90,12 +86,16 @@ pub fn spawn_bots(
             ))
             .with_child((
                 Collider::sphere(0.25),
-                Transform::from_xyz(0.0, 0.9, 0.0),
+                Transform::from_xyz(0.0, HEAD_CENTER_Y, 0.0),
                 GlobalTransform::default(),
                 HeadZone,
                 GameWorld,
             ))
             .id();
+
+        // Bots use Soldier stats, so they wear Soldier's default skin.
+        rig.spawn_rig(&mut commands, bot_entity, &SOLDIER.skins[0]);
+        commands.entity(bot_entity).insert((RigMotion::default(), RigAim::default()));
 
         // Attach hero model if available (currently None for all heroes)
         if let Some(path) = crate::heroes::roster::soldier::SOLDIER.model_path {

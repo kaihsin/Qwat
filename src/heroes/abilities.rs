@@ -226,7 +226,7 @@ pub struct ThermalSight {
     pub remaining: f32,
 }
 
-/// Added to each bot while Thermal Sight is active. Saves its original material.
+/// Added to each bot rig cube while Thermal Sight is active. Saves its original material.
 #[derive(Component)]
 pub struct ThermalHighlight {
     pub original: Handle<StandardMaterial>,
@@ -277,18 +277,14 @@ impl Material for ThermalXRayMaterial {
 
 #[derive(Resource)]
 pub struct ThermalXRayAssets {
-    pub mesh: Handle<Mesh>,
     pub material: Handle<ThermalXRayMaterial>,
 }
 
 pub fn setup_thermal_xray_assets(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ThermalXRayMaterial>>,
 ) {
     commands.insert_resource(ThermalXRayAssets {
-        // Slightly larger than the bot capsule (0.4 radius, 1.0 height) to avoid z-fighting
-        mesh: meshes.add(Capsule3d::new(0.43, 1.05)),
         material: materials.add(ThermalXRayMaterial::default()),
     });
 }
@@ -300,13 +296,19 @@ pub struct ThermalXRayOverlay;
 pub fn tick_thermal_sight(
     mut commands: Commands,
     mut player_query: Query<(Entity, &mut ThermalSight), With<crate::player::controller::Player>>,
-    mut bot_query: Query<(Entity, &mut MeshMaterial3d<StandardMaterial>), With<crate::ai::bot::BotController>>,
+    mut cube_query: Query<(Entity, &crate::character::rig::RigOwner, &mut MeshMaterial3d<StandardMaterial>), With<crate::character::rig::RigMesh>>,
+    bots: Query<(), With<crate::ai::bot::BotController>>,
+    pivot_query: Query<(Entity, &crate::character::rig::RigPivot, &ChildOf)>,
+    rig_roots: Query<&ChildOf, With<crate::character::rig::BlockyRig>>,
     highlight_query: Query<&ThermalHighlight>,
     assets: Option<Res<ThermalSightAssets>>,
     xray_assets: Option<Res<ThermalXRayAssets>>,
     xray_overlay_query: Query<Entity, With<ThermalXRayOverlay>>,
+    (mut rig_mesh_cache, mut meshes): (ResMut<crate::character::rig::BlockyMeshes>, ResMut<Assets<Mesh>>),
     time: Res<Time>,
 ) {
+    use crate::character::rig::PX;
+
     let Ok((player_entity, mut sight)) = player_query.single_mut() else { return };
     let Some(assets) = assets else { return };
 
@@ -318,34 +320,36 @@ pub fn tick_thermal_sight(
     }
 
     if highlight_query.is_empty() && sight.remaining > 0.0 {
-        // First frame — apply highlight to all bots
-        for (bot_entity, mut mat_handle) in &mut bot_query {
-            let original = mat_handle.0.clone();
-            commands.entity(bot_entity).insert(ThermalHighlight { original });
+        // First frame: highlight every bot rig cube.
+        for (cube, owner, mut mat_handle) in &mut cube_query {
+            if !bots.contains(owner.0) { continue; }
+            commands.entity(cube).insert(ThermalHighlight { original: mat_handle.0.clone() });
             mat_handle.0 = assets.highlight_material.clone();
-            // Spawn X-ray overlay child
-            if let Some(xa) = xray_assets.as_ref() {
-                let overlay_id = commands.spawn((
+        }
+        // One X-ray box per bot body part (not per cube) so blended overlays don't pile up.
+        // Parented to the pivot so it follows the animated limb.
+        if let Some(xa) = xray_assets.as_ref() {
+            for (pivot_entity, pivot, pivot_parent) in &pivot_query {
+                let Ok(root_parent) = rig_roots.get(pivot_parent.parent()) else { continue };
+                if !bots.contains(root_parent.parent()) { continue; }
+                let overlay = commands.spawn((
                     ThermalXRayOverlay,
-                    Mesh3d(xa.mesh.clone()),
+                    Mesh3d(rig_mesh_cache.get(&mut meshes, pivot.0.size_px())),
                     MeshMaterial3d(xa.material.clone()),
-                    Transform::default(),
-                    GlobalTransform::default(),
+                    Transform::from_translation(pivot.0.cube_offset_px() * PX).with_scale(Vec3::splat(1.05)),
                     Visibility::Inherited,
-                    InheritedVisibility::default(),
-                    ViewVisibility::default(),
                 )).id();
-                commands.entity(bot_entity).add_child(overlay_id);
+                commands.entity(pivot_entity).add_child(overlay);
             }
         }
         return;
     }
 
-    // Expired — restore all bots
-    for (bot_entity, mut mat_handle) in &mut bot_query {
-        if let Ok(highlight) = highlight_query.get(bot_entity) {
+    // Expired: restore all bot cubes
+    for (cube, _, mut mat_handle) in &mut cube_query {
+        if let Ok(highlight) = highlight_query.get(cube) {
             mat_handle.0 = highlight.original.clone();
-            commands.entity(bot_entity).remove::<ThermalHighlight>();
+            commands.entity(cube).remove::<ThermalHighlight>();
         }
     }
     // Despawn all X-ray overlays
@@ -1014,5 +1018,66 @@ pub fn charge_ultimate(
         if event.source == player_entity {
             hero.ultimate_charge = (hero.ultimate_charge + event.amount * 0.5).min(100.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod thermal_tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use crate::character::rig::{BlockyMaterials, BlockyMeshes, PaletteMaterials, RigBuilder, RigMesh};
+    use crate::heroes::roster::soldier::SOLDIER;
+
+    #[test]
+    fn thermal_highlights_every_bot_cube_then_restores() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()));
+        app.init_asset::<Mesh>().init_asset::<StandardMaterial>().init_asset::<ThermalXRayMaterial>();
+        app.init_resource::<BlockyMeshes>().init_resource::<BlockyMaterials>();
+        let highlight = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        let xray = app.world_mut().resource_mut::<Assets<ThermalXRayMaterial>>().add(ThermalXRayMaterial::default());
+        app.insert_resource(ThermalSightAssets { highlight_material: highlight.clone() });
+        app.insert_resource(ThermalXRayAssets { material: xray });
+
+        let bot = app.world_mut()
+            .spawn((crate::ai::bot::BotController { target: None }, Transform::default()))
+            .id();
+        app.world_mut()
+            .run_system_once(move |mut commands: Commands,
+                                   mut mesh_cache: ResMut<BlockyMeshes>,
+                                   mut meshes: ResMut<Assets<Mesh>>,
+                                   mut cache: ResMut<BlockyMaterials>,
+                                   mut mats: ResMut<Assets<StandardMaterial>>| {
+                RigBuilder::new(&mut mesh_cache, &mut meshes, PaletteMaterials::new(&mut cache, &mut mats))
+                    .spawn_rig(&mut commands, bot, &SOLDIER.skins[0]);
+            })
+            .unwrap();
+        let player = app.world_mut()
+            .spawn((crate::player::controller::Player::default(), ThermalSight { remaining: 5.0 }))
+            .id();
+
+        let world = app.world_mut();
+        let originals: Vec<_> = world
+            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
+            .iter(world).map(|m| m.0.clone()).collect();
+        assert!(!originals.is_empty());
+
+        // Activate: every bot cube highlighted, one overlay per body part.
+        world.run_system_once(tick_thermal_sight).unwrap();
+        let active: Vec<_> = world
+            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
+            .iter(world).map(|m| m.0.clone()).collect();
+        assert!(active.iter().all(|h| *h == highlight), "every bot cube uses the highlight material");
+        assert_eq!(world.query::<&ThermalXRayOverlay>().iter(world).count(), 6);
+
+        // Expire: originals restored, overlays gone, ThermalSight removed.
+        world.get_mut::<ThermalSight>(player).unwrap().remaining = 0.0;
+        world.run_system_once(tick_thermal_sight).unwrap();
+        let restored: Vec<_> = world
+            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
+            .iter(world).map(|m| m.0.clone()).collect();
+        assert!(restored.iter().all(|h| *h != highlight));
+        assert_eq!(world.query::<&ThermalXRayOverlay>().iter(world).count(), 0);
+        assert!(world.get::<ThermalSight>(player).is_none());
     }
 }
