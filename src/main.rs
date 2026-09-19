@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy_egui::EguiPlugin;
 
 mod ai;
+mod character;
 mod game;
 mod heroes;
 use heroes::HeroesPlugin;
@@ -36,6 +37,7 @@ fn main() {
         .add_plugins(ui::UiPlugin)
         .add_plugins(weapons::WeaponsPlugin)
         .add_plugins(HeroesPlugin)
+        .add_plugins(character::CharacterPlugin)
         .add_plugins(game::GamePlugin)
         .add_plugins(ai::AiPlugin)
         // Fixed physics timestep at 64 Hz
