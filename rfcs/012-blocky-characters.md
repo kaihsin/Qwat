@@ -24,7 +24,7 @@ Goals:
 3. **Skin-extensible.** Skins are static data on `HeroDefinition`; a future skin-select UI only needs to set an index on `HeroInstance`.
 4. **Animation.** Walk swing driven by movement, attack pose with head pitch and fire recoil, stiff topple on death.
 
-Colliders and gameplay are unchanged, with one exception: the `HeadZone` headshot sphere moves down to the visual head's center.
+Colliders and gameplay are unchanged, with one exception: the headshot zone moves down to the visual head's center, which requires a projectile-side headshot test (see *HeadZone*).
 
 ### Supersedes
 
@@ -45,11 +45,23 @@ Unit: one Minecraft pixel, `PX = 1.8 / 32 = 0.05625 m`, so a 32 px tall characte
 
 - Front of the rig faces **local +Z**, matching `bot_move` (`Quat::from_rotation_y(atan2(to.x, to.z))`). `ArmL`/`LegL` sit on the rig's −X side (named by rig-space side, not anatomical left).
 - Arms span x ∈ [-0.45, 0.45], poking 5 cm outside the 0.4 m capsule radius. Visual only; acceptable.
-- **Segmenting for color:** each arm is two cubes — sleeve (top 8 px) and hand (bottom 4 px); each leg is two cubes — pants (top 9 px) and boots (bottom 3 px). Head is one cube in `skin` color; eyes are two `2×1×0.5 px` cubes on the +Z face, at 3 px below the head top, x = ±2 PX.
+- **Segmenting for color:** each arm is two cubes — sleeve (top 8 px) and hand (bottom 4 px); each leg is two cubes — pants (top 9 px) and boots (bottom 3 px). Head is one cube in `skin` color; eyes are two `2×1×0.5 px` cubes, centers at `(±2, 5, 4.25)` px relative to the neck pivot (i.e. spanning y 4.5–5.5 px, protruding 0.5 px from the head's +Z face at z = 4 px).
+- **Accessory rule:** accessories must not intersect the eye boxes (enforced by a test), so headgear never hides or z-fights with the face.
 
 ### HeadZone
 
 `pub const HEAD_CENTER_Y: f32 = 0.675;` lives in `src/character/rig.rs`. `spawn_player` and `spawn_bots` use it for the `HeadZone` child (was hard-coded `0.9`). Radius stays `0.25` (≈ head half-extent 0.225).
+
+**Problem:** projectiles resolve hits with `cast_shape`, which returns only the first collider (`src/weapons/projectile.rs:90-118`). At y = 0.675 the body capsule's top cap still has horizontal radius ≈ 0.36 > 0.25, so the sphere is almost entirely inside the capsule and a horizontal shot would always hit the body first.
+
+**Fix (`src/weapons/projectile.rs`):** keep the `HeadZone` collider (a direct hit on it is still a headshot). In the *body-hit* branch, before emitting a body `DamageEvent`, look up the hit entity's `HeadZone` child (the existing `head_zones` query gains `&GlobalTransform`) and test the projectile's swept segment against the head sphere analytically:
+
+```rust
+/// True if the segment start→end, inflated by `probe_r`, intersects the sphere.
+pub fn segment_hits_sphere(start: Vec3, end: Vec3, probe_r: f32, center: Vec3, radius: f32) -> bool;
+```
+
+Called with `start = transform.translation`, `end = start + movement`, `probe_r = 0.08` (the projectile's cast sphere), `radius = HEAD_RADIUS (0.25)`. If true → headshot (`HEADSHOT_MULTIPLIER`, `is_headshot: true`); else body hit. No change to the body collider, ground checks, or movement.
 
 ---
 
@@ -103,8 +115,8 @@ All fields are `const`-constructible (`Color::srgb`, `Vec3::new`), so skins are 
 
 | Hero | Palette (skin / shirt / sleeves / pants / boots / eyes) | Accessories |
 |---|---|---|
-| Soldier | tan `(0.85,0.68,0.52)` / olive `(0.33,0.40,0.22)` / olive dark `(0.27,0.33,0.18)` / khaki `(0.55,0.50,0.36)` / black `(0.12,0.12,0.12)` / dark `(0.1,0.1,0.15)` | Helmet 9×3×9 olive on Head, offset `(0,7,0)`; amber visor 8×1×1 on Head, offset `(0,5,4.5)` color `(1.0,0.7,0.1)` |
-| Breacher | brown `(0.60,0.42,0.30)` / steel `(0.45,0.48,0.52)` / steel dark `(0.35,0.37,0.40)` / charcoal `(0.22,0.22,0.24)` / black / dark | Heavy helmet 9×4×9 steel on Head, offset `(0,6.5,0)`; shoulder pads 5×3×5 steel on ArmL and ArmR, offset `(0,1,0)` |
+| Soldier | tan `(0.85,0.68,0.52)` / olive `(0.33,0.40,0.22)` / olive dark `(0.27,0.33,0.18)` / khaki `(0.55,0.50,0.36)` / black `(0.12,0.12,0.12)` / dark `(0.1,0.1,0.15)` | Helmet 9×3×9 olive on Head, offset `(0,7,0)` (spans y 5.5–8.5); brim 9×1×2 olive dark, offset `(0,6,5)` |
+| Breacher | brown `(0.60,0.42,0.30)` / steel `(0.45,0.48,0.52)` / steel dark `(0.35,0.37,0.40)` / charcoal `(0.22,0.22,0.24)` / black / dark | Heavy helmet 9×3×9 steel on Head, offset `(0,7,0)`; helmet crest 1×2×7 steel dark, offset `(0,9,0)`; shoulder pads 5×3×5 steel on ArmL and ArmR, offset `(0,1,0)` |
 | Phantom | pale `(0.88,0.80,0.74)` / violet `(0.25,0.15,0.35)` / violet dark `(0.18,0.10,0.26)` / black `(0.10,0.08,0.12)` / black / cyan `(0.2,0.9,1.0)` | Hood top 9×2×9 violet on Head, offset `(0,8,0)`; hood back 9×7×1 violet on Head, offset `(0,4.5,-4.5)` |
 
 ### Hero integration
@@ -118,6 +130,15 @@ All fields are `const`-constructible (`Color::srgb`, `Vec3::new`), so skins are 
 ```rust
 pub const PX: f32 = 1.8 / 32.0;
 pub const HEAD_CENTER_Y: f32 = 0.675;
+pub const HEAD_RADIUS: f32 = 0.25;
+
+impl RigPart {
+    /// Base cube size of the part in px (head 8³, torso 8×12×4, limbs 4×12×4).
+    pub const fn size_px(self) -> Vec3;
+    /// Pivot position in body space (m) and cube-center offset from the pivot (m), per the Geometry table.
+    pub const fn pivot(self) -> Vec3;
+    pub const fn cube_offset(self) -> Vec3;
+}
 
 /// Supplies a material handle for a given color. Lets one builder produce
 /// StandardMaterial rigs (bots, corpses) and HologramMaterial rigs (decoy).
@@ -202,12 +223,12 @@ pub fn apply_aim(base: Pose, aim: &RigAim) -> Pose;
 pub fn shot_fired(prev_timer: f32, timer: f32) -> bool; // timer > prev_timer + 1e-4
 ```
 
-Rotations are about the pivot's local X axis. Sign convention: negative X-rotation swings a limb toward +Z (forward).
+All `Pose` fields are rotation angles about the pivot's local X axis, applied as `Quat::from_rotation_x(angle)`. Sign convention: a negative angle swings a limb toward +Z (forward) and tilts the head up (`R_x(θ)·(0,0,1) = (0, −sin θ, cos θ)`).
 
 ### Systems (in `Update`, ordered)
 
-1. **`update_rig_motion`** — for hosts with `RigMotion` + `GlobalTransform`: horizontal speed = `|Δpos.xz| / dt` (so translation-driven decoys animate without `LinearVelocity`); smoothed toward target with `speed = lerp(speed, raw, 1 − e^(−10·dt))`; `phase += speed × STRIDE_RATE × dt`. First frame (`last_pos == None`) just records position.
-2. **`update_bot_aim`** — for bots (`BotController`, `Weapon`, `RigAim`): `aiming = target.is_some()`; pitch = angle from `host + HEAD_CENTER_Y` to target translation, expressed about the rig's local X; if `shot_fired(last_fire_timer, weapon.fire_timer)` set `recoil = 1.0`; `recoil` decays linearly over 0.12 s; store `last_fire_timer`.
+1. **`update_rig_motion`** — for hosts with `RigMotion` + `GlobalTransform`: horizontal speed = `|Δpos.xz| / dt` (so translation-driven decoys animate without `LinearVelocity`); smoothed toward target with `speed = lerp(speed, raw, 1 − e^(−10·dt))`; `phase += speed × STRIDE_RATE × dt`. First frame (`last_pos == None`) just records position. **Teleport guard:** if `raw > TELEPORT_SPEED` (20 m/s, well above sprint), treat it as a teleport (respawn) — set `speed = 0`, keep `phase`, and just record the new position.
+2. **`update_bot_aim`** — for bots (`BotController`, `Weapon`, `RigAim`): `aiming = target.is_some()`; with `d = target.translation − (host.translation + Y·HEAD_CENTER_Y)`, `pitch = −atan2(d.y, |d.xz|)` (negative = look up, per the convention above); if `shot_fired(last_fire_timer, weapon.fire_timer)` set `recoil = 1.0`; `recoil` decays linearly over 0.12 s; store `last_fire_timer`.
 3. **`apply_rig_pose`** — for each `RigPivot` → find its host via `RigRoot`'s parent → compute `apply_aim(walk_pose(...), aim)` (missing components = defaults) → set pivot `rotation = Quat::from_rotation_x(angle)`. Torso pivot is always identity.
 
 When a bot is `Respawning`, its rig is hidden with the host; no special handling.
@@ -219,7 +240,7 @@ When a bot is `Respawning`, its rig is hidden with the host; no special handling
 ### Bots (`src/ai/bot.rs`)
 
 - Remove the capsule `Mesh3d` / `MeshMaterial3d` and the per-bot orange material from the bot root.
-- After spawning the bot, call `spawn_blocky_rig(…, &SOLDIER_DEFAULT_SKIN, PaletteMaterials)` (bots use `SOLDIER` stats, so they wear Soldier's `skins[0]`); insert `RigMotion::default()` and `RigAim::default()` on the bot.
+- After spawning the bot, call `spawn_blocky_rig(…, &SOLDIER.skins[0], PaletteMaterials)` (bots use `SOLDIER` stats, so they wear Soldier's default skin). Roster skins are declared as `pub static SOLDIER_SKINS: [BlockySkin; 1]` and referenced as `skins: &SOLDIER_SKINS`; insert `RigMotion::default()` and `RigAim::default()` on the bot.
 - `HeadZone` child moves to `HEAD_CENTER_Y`.
 
 ### Player (`src/player/controller.rs`)
@@ -230,32 +251,41 @@ When a bot is `Respawning`, its rig is hidden with the host; no special handling
 
 - `DecoyAssets.mesh` is removed; `DecoyAssets.material` (hologram) stays.
 - The decoy entity no longer has `Mesh3d` / `MeshMaterial3d`. After spawning, call `spawn_blocky_rig(…, hero.skin(), UniformMaterial(decoy_assets.material.clone()))` and insert `RigMotion::default()`.
-- Decoy rotation: `Quat::from_rotation_y(atan2(dir.x, dir.z))` so its +Z face points along travel direction. Spawn position unchanged.
+- Decoy rotation: `Quat::from_rotation_y(atan2(dir.x, dir.z))` so its +Z face points along travel direction.
+- Spawn position: the decoy currently spawns at the camera translation, which is `EYE_HEIGHT` (0.6 m) above the body origin. Spawn at `cam_pos − Vec3::Y * EYE_HEIGHT` so the rig's feet sit on the ground.
+- Hologram `AlphaMode::Blend` over ~15 overlapping cubes may show minor sorting artifacts; accepted for this RFC.
 
 ### Thermal Sight (`src/heroes/abilities.rs::tick_thermal_sight`)
 
-The bot root no longer owns a material. Replace the per-bot swap with a per-mesh swap:
+The bot root no longer owns a material. Replace the per-bot swap with a per-mesh swap plus a per-part overlay:
 
-- **Apply (first frame):** for every entity with `RigMesh`, `RigOwner(owner)`, `MeshMaterial3d<StandardMaterial>` where `owner` has `BotController`: insert `ThermalHighlight { original }`, swap to `highlight_material`, and spawn a `ThermalXRayOverlay` child using the cached cuboid mesh for that part's size (from `BlockyMeshes`) scaled by `1.05` via `Transform::from_scale`.
-- **Restore (expiry):** unchanged logic, now iterating `RigMesh` entities with `ThermalHighlight`; overlays are despawned via the existing `ThermalXRayOverlay` query.
+- **Apply (first frame):**
+  - For every entity with `RigMesh`, `RigOwner(owner)` and `MeshMaterial3d<StandardMaterial>` where `owner` has `BotController`: insert `ThermalHighlight { original }` and swap to `highlight_material`.
+  - For every `RigPivot(part)` under a bot's rig (6 per bot, *not* per mesh — avoids ~15 stacked depth-always blended cubes): spawn a `ThermalXRayOverlay` child of the pivot, using the cached cuboid for that part's base size (`part.size_px()`, from `BlockyMeshes`), positioned at the part's cube center, with `Transform::scale = 1.05`. Being a child of the pivot, it follows the animated limb.
+- **Restore (expiry):** same logic as today, now iterating `RigMesh` entities with `ThermalHighlight`; overlays are despawned via the existing `ThermalXRayOverlay` query.
 - `ThermalXRayAssets.mesh` (capsule) is removed; the material stays.
-- `RigMesh` stores its `size_px: Vec3` so the overlay can fetch the matching mesh without extra bookkeeping.
 - Materials are shared across bots via `BlockyMaterials`; swapping the per-entity `MeshMaterial3d` handle does not affect other bots.
 
 ### Death corpse (`src/vfx/ragdoll.rs::handle_ragdoll`)
 
-- Read the dying entity's `GlobalTransform` (already done) and `RigSkin`. If the entity has no `RigSkin`, skip spawning a corpse.
-- Spawn a corpse host at the same translation **and rotation**: `RigidBody::Dynamic`, `Collider::cuboid(0.9, 1.8, 0.3)` (avian3d takes full lengths), `DespawnAfter(6 s)`, and `AngularVelocity` = `right_axis × 2.5` rad/s where `right_axis = rotation * Vec3::X` and the sign is random (topples forward or backward), plus `LinearVelocity(Vec3::Y * 0.5)`.
-- Attach `spawn_blocky_rig(…, skin, PaletteMaterials)`. No `RigMotion` / `RigAim` → neutral stiff pose.
+"Whole body topples" is implemented as a **scripted topple, not physics**. A physics box spawned on the death frame would overlap the dead bot's capsule and `HeadZone` (the bot only moves to y = −100 on the next `tick_respawning`, `src/game/mod.rs:274`), producing a violent depenetration impulse.
+
+- Skip if the dying entity has `Decoy` or has no `RigSkin`.
+- Spawn a corpse host with `GameWorld` (fixes the existing gap where corpses survive a return to menu), `DespawnAfter(6 s)`, `Corpse { right_axis, sign, t: 0.0 }`, and `Transform` = the dead entity's translation **and rotation** (from `GlobalTransform`).
+- Attach `spawn_blocky_rig(…, skin, PaletteMaterials)`, but parent `RigRoot` under a `CorpsePivot` child placed at the feet (`y = −0.9`), with the rig root offset `+0.9` inside it, so rotating the pivot tips the body over its feet.
+- `tick_corpses` (in `ragdoll.rs`): `t += dt`; angle = `sign × 90° × min(t / 0.45, 1)²` (ease-in, reads as gravity); `CorpsePivot.rotation = Quat::from_axis_angle(Vec3::X, angle)` in the corpse's local frame. `sign` is random ±1 (falls forward or backward). No `RigMotion` / `RigAim` → neutral stiff pose.
+- No collider, no `RigidBody`. On flat ground the body ends lying at floor level; on stairs slight clipping is accepted.
 
 ### First-person arms (`viewmodel.rs`)
 
-- **Overlay camera:** `ViewModelCamera` spawned as a child of the `PlayerCamera` entity: `Camera3d`, `Camera { order: 1, clear_color: ClearColorConfig::None, ..}`, `RenderLayers::layer(1)`, same projection FOV as the main camera, and the same HDR/tonemapping/`Bloom` settings as the main camera so output matches. Each Bevy camera has its own depth texture, so the arms always draw on top of the world and never clip into walls.
-- **Arms:** a `ViewModelRoot` child of `PlayerCamera` holding a right arm (sleeve + hand cubes from the player's `hero.skin()`, `PaletteMaterials`) at rest offset `(0.35, -0.35, -0.5)` (camera space; camera looks −Z), rotated so the arm points forward/up, all on `RenderLayers::layer(1)`. A left-arm mirror is spawned hidden and shown only while `SprintAbility` is active.
+- **Where spawned:** inside `spawn_player`'s camera `with_children` block (runs once per match; the player entity is reused across respawns, `src/game/mod.rs:250-301`). No separate spawn system, so it's idempotent by construction.
+- **Camera orders:** the egui `UiCamera` currently uses `order: 1` (`src/ui/mod.rs:132-146`). Move it to `order: 2`; the `ViewModelCamera` takes `order: 1`, so the HUD draws over the arms.
+- **Overlay camera:** `ViewModelCamera`, child of `PlayerCamera`, `Camera3d`, `Camera { order: 1, clear_color: ClearColorConfig::None, .. }`, `RenderLayers::layer(1)`, `Hdr` and the same tonemapping as the main camera, **no `Bloom`** (it would re-bloom the whole shared image; mirrors how `UiCamera` is set up). `Camera3d`'s default depth load op is `Clear`, so the arms always draw on top of the world and never clip into walls.
+- **FOV:** `sync_viewmodel_fov` copies the main camera's `Projection` onto the viewmodel camera each frame (the main FOV is animated between π/3 and 0.38 for ADS, `abilities.rs:181-219`).
+- **Arms:** a `ViewModelRoot` child of `PlayerCamera` holding a right arm (sleeve + hand cubes from the player's `hero.skin()`, `PaletteMaterials`) at rest offset `(0.35, -0.35, -0.5)` (camera space; camera looks −Z), rotated so the arm points forward/up, all on `RenderLayers::layer(1)` with `NotShadowCaster`. A mirrored left arm is spawned hidden and shown only while `SprintAbility` is active.
 - **Lighting:** add `RenderLayers::from_layers(&[0, 1])` to the scene's directional light so the arms are lit. Implementation verifies lighting renders on layer 1.
 - **Motion:** bob = `(sin(phase)·0.02, |cos(phase)|·0.015, 0)` driven by a `RigMotion` on the player host; recoil = `shot_fired` on the player's `Weapon` → kick `+0.06` along +Z (toward camera) and −10° pitch, decaying over 0.12 s.
 - **Hidden** while `AimingDownSight` is present and while the player is `Respawning`.
-- Rebuilt when the player entity is respawned (it is a descendant of the player camera, so despawns with it).
 
 ---
 
@@ -263,7 +293,8 @@ The bot root no longer owns a material. Replace the per-bot swap with a per-mesh
 
 - **Empty `skins` slice:** prevented by a test asserting every roster hero has ≥ 1 skin; `HeroInstance::skin()` falls back to index 0.
 - **Duplicate skin ids:** test asserts all skin ids across the roster are unique.
-- **Missing `RigSkin` on death:** no corpse (e.g., decoys dying). No panic.
+- **Corpse eligibility:** no corpse if the dying entity has `Decoy` or lacks `RigSkin`. No panic.
+- **Teleports (respawn):** ignored by the `TELEPORT_SPEED` guard, so respawned bots don't play a phantom walk cycle.
 - **`dt == 0`** in `update_rig_motion`: skip the speed update for that frame.
 - **Pitch at vertical targets:** clamped to ±60°.
 
@@ -276,7 +307,11 @@ Unit tests (pure, no `App`):
 - `walk_pose`: speed 0 → all angles 0; `leg_l == -leg_r`; `arm_l == -leg_l`; amplitude never exceeds 45°.
 - `apply_aim`: not aiming → pose unchanged; aiming → `arm_r ≈ -90°`, head pitch clamped at ±60°.
 - `shot_fired`: timer reset upward → true; decreasing → false.
+- `segment_hits_sphere`: segment through center → true; segment passing at distance `radius + probe_r + ε` → false; segment ending just short of the sphere → false; horizontal segment at `HEAD_CENTER_Y` through a body-origin at 0 → true (the case the body capsule used to swallow).
+- Speed guard: a raw speed above `TELEPORT_SPEED` yields `speed == 0`.
+- Corpse topple angle: `t = 0` → 0; `t ≥ 0.45` → exactly ±90°; monotonic in between.
 - Geometry: head top == 0.9, feet bottom == −0.9, head cube center == `HEAD_CENTER_Y`, torso top == neck pivot y.
+- Accessory rule: for every roster skin, no `Head` accessory box intersects either eye box.
 - Skins: each roster hero has ≥ 1 skin; skin ids unique; `HeroInstance::skin()` falls back on out-of-range index.
 - `BlockyMaterials`: same color twice → same handle.
 
@@ -285,7 +320,7 @@ Unit tests (pure, no `App`):
 - `spawn_blocky_rig` with `SOLDIER`'s default skin → 6 `RigPivot`s, `12 + accessories.len()` `RigMesh` entities (head 1, eyes 2, torso 1, arms 4, legs 4), all with `RigOwner(host)`.
 - Despawning the host despawns all rig descendants (verifies recursive despawn assumption).
 
-Manual: run the game; check bot walk swing, attack pose, head pitch, recoil; decoy walk; thermal overlay tracks limbs; corpse topples; FP arms don't clip walls, hide in ADS; headshots register on the visual head.
+Manual: run the game; check bot walk swing, attack pose, head pitch, recoil; decoy walks on the ground; thermal overlay tracks limbs; corpse topples over its feet; FP arms don't clip walls, hide in ADS, FOV follows ADS zoom, HUD draws over them; no double bloom; headshots register on the visual head from level, above and below.
 
 ---
 
@@ -294,5 +329,13 @@ Manual: run the game; check bot walk swing, attack pose, head pitch, recoil; dec
 - No textures / UV mapping — flat colors only.
 - No skin-select UI in this RFC (data model only).
 - No third-person model for the local player.
-- No per-part hitboxes — capsule collider + `HeadZone` only.
+- No per-part hitboxes — capsule collider + `HeadZone` (+ analytic head test) only.
+- No physics ragdoll — the corpse topple is scripted.
+
+### Delivery phases (for the implementation plan)
+
+1. **Phase A — rig core:** `character` module (skins, rig, animation), hero skin data, bots, headshot fix, corpse.
+2. **Phase B — consumers:** decoy, thermal sight, first-person arms + camera order change.
+
+Each phase leaves the game compiling and playable.
 - No networking considerations.
