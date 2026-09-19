@@ -61,7 +61,7 @@ Unit: one Minecraft pixel, `PX = 1.8 / 32 = 0.05625 m`, so a 32 px tall characte
 pub fn segment_hits_sphere(start: Vec3, end: Vec3, probe_r: f32, center: Vec3, radius: f32) -> bool;
 ```
 
-Called with `start = transform.translation`, `end = start + movement`, `probe_r = 0.08` (the projectile's cast sphere), `radius = HEAD_RADIUS (0.25)`. If true → headshot (`HEADSHOT_MULTIPLIER`, `is_headshot: true`); else body hit. No change to the body collider, ground checks, or movement.
+Called with `start = transform.translation`, `end = start + dir × (hit.distance + 0.8)`, `probe_r = 0` (so upper-chest hits aren't credited), `radius = HEAD_RADIUS (0.25)`. If true → headshot (`HEADSHOT_MULTIPLIER`, `is_headshot: true`); else body hit. No change to the body collider, ground checks, or movement.
 
 ---
 
@@ -227,7 +227,7 @@ All `Pose` fields are rotation angles about the pivot's local X axis, applied as
 
 ### Systems (in `Update`, ordered)
 
-1. **`update_rig_motion`** — for hosts with `RigMotion` + `GlobalTransform`: horizontal speed = `|Δpos.xz| / dt` (so translation-driven decoys animate without `LinearVelocity`); smoothed toward target with `speed = lerp(speed, raw, 1 − e^(−10·dt))`; `phase += speed × STRIDE_RATE × dt`. First frame (`last_pos == None`) just records position. **Teleport guard:** if `raw > TELEPORT_SPEED` (20 m/s, well above sprint), treat it as a teleport (respawn) — set `speed = 0`, keep `phase`, and just record the new position.
+1. **`update_rig_motion`** — for hosts with `RigMotion` + `GlobalTransform`: horizontal speed = `|Δpos.xz| / dt` (so translation-driven decoys animate without `LinearVelocity`); smoothed toward target with `speed = lerp(speed, raw, 1 − e^(−10·dt))`; `phase += speed × STRIDE_RATE × dt`. First frame (`last_pos == None`) just records position. **Teleport guard:** if the host moved more than `TELEPORT_DISTANCE` (2 m) horizontally in one frame, treat it as a teleport (respawn): set `speed = 0`, keep `phase`, record the position. Physics bodies measure speed from `LinearVelocity` (avian moves them only on the 64 Hz fixed step, so frame deltas spike); the decoy uses the position delta.
 2. **`update_bot_aim`** — for bots (`BotController`, `Weapon`, `RigAim`): `aiming = target.is_some()`; with `d = target.translation − (host.translation + Y·HEAD_CENTER_Y)`, `pitch = −atan2(d.y, |d.xz|)` (negative = look up, per the convention above); if `shot_fired(last_fire_timer, weapon.fire_timer)` set `recoil = 1.0`; `recoil` decays linearly over 0.12 s; store `last_fire_timer`.
 3. **`apply_rig_pose`** — for each `RigPivot` → find its host via `RigRoot`'s parent → compute `apply_aim(walk_pose(...), aim)` (missing components = defaults) → set pivot `rotation = Quat::from_rotation_x(angle)`. Torso pivot is always identity.
 
@@ -294,7 +294,7 @@ The bot root no longer owns a material. Replace the per-bot swap with a per-mesh
 - **Empty `skins` slice:** prevented by a test asserting every roster hero has ≥ 1 skin; `HeroInstance::skin()` falls back to index 0.
 - **Duplicate skin ids:** test asserts all skin ids across the roster are unique.
 - **Corpse eligibility:** no corpse if the dying entity has `Decoy` or lacks `RigSkin`. No panic.
-- **Teleports (respawn):** ignored by the `TELEPORT_SPEED` guard, so respawned bots don't play a phantom walk cycle.
+- **Teleports (respawn):** ignored by the `TELEPORT_DISTANCE` guard, so respawned bots don't play a phantom walk cycle.
 - **`dt == 0`** in `update_rig_motion`: skip the speed update for that frame.
 - **Pitch at vertical targets:** clamped to ±60°.
 
@@ -308,7 +308,7 @@ Unit tests (pure, no `App`):
 - `apply_aim`: not aiming → pose unchanged; aiming → `arm_r ≈ -90°`, head pitch clamped at ±60°.
 - `shot_fired`: timer reset upward → true; decreasing → false.
 - `segment_hits_sphere`: segment through center → true; segment passing at distance `radius + probe_r + ε` → false; segment ending just short of the sphere → false; horizontal segment at `HEAD_CENTER_Y` through a body-origin at 0 → true (the case the body capsule used to swallow).
-- Speed guard: a raw speed above `TELEPORT_SPEED` yields `speed == 0`.
+- Teleport guard: a horizontal jump above `TELEPORT_DISTANCE` is a teleport; a vertical drop is not.
 - Corpse topple angle: `t = 0` → 0; `t ≥ 0.45` → exactly ±90°; monotonic in between.
 - Geometry: head top == 0.9, feet bottom == −0.9, head cube center == `HEAD_CENTER_Y`, torso top == neck pivot y.
 - Accessory rule: for every roster skin, no `Head` accessory box intersects either eye box.
@@ -1227,8 +1227,8 @@ pub const MAX_SWING: f32 = std::f32::consts::FRAC_PI_4;
 pub const FULL_SWING_SPEED: f32 = 6.0;
 /// Walk phase advance per metre travelled (rad/m).
 pub const STRIDE_RATE: f32 = 1.6;
-/// Any measured speed above this is treated as a teleport (respawn), not walking.
-pub const TELEPORT_SPEED: f32 = 20.0;
+/// A per-frame horizontal jump above this (m) is a teleport (respawn), not walking.
+pub const TELEPORT_DISTANCE: f32 = 2.0;
 /// Right arm angle while aiming (points along +Z).
 pub const AIM_ARM: f32 = -std::f32::consts::FRAC_PI_2;
 /// Extra arm lift at full recoil.
@@ -1282,6 +1282,8 @@ pub fn apply_aim(base: Pose, aim: &RigAim) -> Pose { todo!() }
 pub fn shot_fired(prev_timer: f32, timer: f32) -> bool { todo!() }
 /// Returns (speed, phase) after one frame given the measured horizontal speed `raw`.
 pub fn advance_motion(speed: f32, phase: f32, raw: f32, dt: f32) -> (f32, f32) { todo!() }
+/// True if the host jumped too far in one frame to be walking.
+pub fn is_teleport(last: Vec3, pos: Vec3) -> bool { todo!() }
 /// Head pitch toward a target offset `d` (from the head center); negative = look up.
 pub fn aim_pitch(d: Vec3) -> f32 { todo!() }
 
@@ -1332,14 +1334,18 @@ mod tests {
     }
 
     #[test]
-    fn motion_converges_and_ignores_teleports() {
+    fn motion_converges() {
         let (mut s, mut p) = (0.0, 0.0);
         for _ in 0..120 { (s, p) = advance_motion(s, p, 6.0, 1.0 / 60.0); }
-        assert!(close(s, 6.0) || (s - 6.0).abs() < 0.01, "speed {s}");
+        assert!((s - 6.0).abs() < 0.01, "speed {s}");
         assert!(p > 0.0);
-        let (s2, p2) = advance_motion(s, p, 500.0, 1.0 / 60.0);
-        assert_eq!(s2, 0.0);
-        assert_eq!(p2, p);
+    }
+
+    #[test]
+    fn teleport_detection_is_horizontal_distance() {
+        assert!(!is_teleport(Vec3::ZERO, Vec3::new(0.3, 0.0, 0.0)), "one physics step of sprinting");
+        assert!(!is_teleport(Vec3::ZERO, Vec3::new(0.0, -100.0, 0.0)), "vertical drop is not horizontal");
+        assert!(is_teleport(Vec3::ZERO, Vec3::new(30.0, 0.0, 5.0)));
     }
 
     #[test]
@@ -1355,7 +1361,7 @@ mod tests {
 
 Add `pub mod animation;` to `src/character/mod.rs`.
 Run: `cargo test --quiet character::animation`
-Expected: 6 FAIL with `not yet implemented`.
+Expected: 7 FAIL with `not yet implemented`.
 
 - [ ] **Step 3: Implement the functions**
 
@@ -1381,9 +1387,6 @@ pub fn shot_fired(prev_timer: f32, timer: f32) -> bool {
 }
 
 pub fn advance_motion(speed: f32, phase: f32, raw: f32, dt: f32) -> (f32, f32) {
-    if raw > TELEPORT_SPEED {
-        return (0.0, phase);
-    }
     let speed = speed + (raw - speed) * (1.0 - (-10.0 * dt).exp());
     (speed, phase + speed * STRIDE_RATE * dt)
 }
@@ -1391,12 +1394,16 @@ pub fn advance_motion(speed: f32, phase: f32, raw: f32, dt: f32) -> (f32, f32) {
 pub fn aim_pitch(d: Vec3) -> f32 {
     -f32::atan2(d.y, d.xz().length())
 }
+
+pub fn is_teleport(last: Vec3, pos: Vec3) -> bool {
+    (pos - last).xz().length() > TELEPORT_DISTANCE
+}
 ```
 
 - [ ] **Step 4: Run the tests and confirm they pass**
 
 Run: `cargo test --quiet character::animation`
-Expected: `6 passed`.
+Expected: `7 passed`.
 
 - [ ] **Step 5: Commit**
 
@@ -1449,23 +1456,37 @@ Expected: compile error, because `apply_rig_pose` isn't defined.
 Add to `animation.rs` (imports at the top):
 
 ```rust
+use avian3d::prelude::LinearVelocity;
+
 use crate::ai::bot::BotController;
 use crate::character::rig::{BlockyRig, RigPivot, HEAD_CENTER_Y};
 use crate::weapons::hitscan::Weapon;
 ```
 
 ```rust
-/// Measure each rig host's horizontal speed from how far it moved this frame.
-/// Using Transform deltas (not LinearVelocity) also animates the translation-driven decoy.
-pub fn update_rig_motion(time: Res<Time>, mut query: Query<(&Transform, &mut RigMotion)>) {
+/// Advance each rig host's walk cycle.
+/// Physics bodies (bots, player) use `LinearVelocity`: avian moves them only on the
+/// 64 Hz fixed step with no interpolation, so per-frame position deltas would spike.
+/// The decoy has no velocity (moved by `tick_decoys` every frame), so it uses the delta.
+pub fn update_rig_motion(
+    time: Res<Time>,
+    mut query: Query<(&Transform, Option<&LinearVelocity>, &mut RigMotion)>,
+) {
     let dt = time.delta_secs();
-    for (tf, mut motion) in &mut query {
+    for (tf, velocity, mut motion) in &mut query {
         let pos = tf.translation;
         let Some(last) = motion.last_pos.replace(pos) else { continue };
+        if is_teleport(last, pos) {
+            motion.speed = 0.0;
+            continue;
+        }
         if dt <= 0.0 {
             continue;
         }
-        let raw = (pos - last).xz().length() / dt;
+        let raw = match velocity {
+            Some(v) => v.0.xz().length(),
+            None => (pos - last).xz().length() / dt,
+        };
         (motion.speed, motion.phase) = advance_motion(motion.speed, motion.phase, raw, dt);
     }
 }
@@ -1474,6 +1495,7 @@ pub fn update_rig_motion(time: Res<Time>, mut query: Query<(&Transform, &mut Rig
 pub fn update_bot_aim(
     time: Res<Time>,
     mut bots: Query<(&BotController, &Transform, &Weapon, &mut RigAim)>,
+    // All bots are on Red, so targets are never bots; revisit if bots get teams.
     targets: Query<&Transform, Without<BotController>>,
 ) {
     let dt = time.delta_secs();
@@ -1537,7 +1559,7 @@ impl Plugin for CharacterPlugin {
 - [ ] **Step 4: Run all tests**
 
 Run: `cargo test --quiet`
-Expected: all pass (58 + 3 rig + 6 anim + 1 system = 68).
+Expected: all pass (58 + 3 rig + 7 anim + 1 system = 69).
 
 - [ ] **Step 5: Commit**
 
@@ -1636,7 +1658,13 @@ Replace `use super::HEADSHOT_MULTIPLIER;` in the tests module with `use super::*
 
     #[test]
     fn torso_height_shot_is_not_a_headshot() {
-        assert!(!segment_hits_sphere(Vec3::new(0.0, 0.2, -5.0), Vec3::new(0.0, 0.2, 5.0), 0.08, HEAD, HEAD_RADIUS));
+        assert!(!segment_hits_sphere(Vec3::new(0.0, 0.2, -5.0), Vec3::new(0.0, 0.2, 5.0), 0.0, HEAD, HEAD_RADIUS));
+    }
+
+    #[test]
+    fn upper_chest_shot_is_not_a_headshot() {
+        // Head cube bottom is 0.45; y = 0.40 is chest.
+        assert!(!segment_hits_sphere(Vec3::new(0.0, 0.40, -5.0), Vec3::new(0.0, 0.40, 5.0), 0.0, HEAD, HEAD_RADIUS));
     }
 ```
 
@@ -1650,6 +1678,9 @@ Add near `HEADSHOT_MULTIPLIER`:
 ```rust
 /// Radius of the sphere swept along each projectile's path.
 const PROJECTILE_RADIUS: f32 = 0.08;
+/// Probe radius for the analytic head test. 0: HEAD_RADIUS (0.25) already exceeds the
+/// head cube's half-size, and any probe would credit upper-chest hits as headshots.
+const HEAD_PROBE_RADIUS: f32 = 0.0;
 /// How far past a body hit to keep testing for the head (≈ capsule diameter).
 const HEAD_TEST_REACH: f32 = 0.8;
 
@@ -1679,7 +1710,7 @@ In `move_projectiles`:
                     .is_some_and(|(_, _, head_gt)| {
                         let start = transform.translation;
                         let end = start + *direction * (hit.distance + HEAD_TEST_REACH);
-                        segment_hits_sphere(start, end, PROJECTILE_RADIUS, head_gt.translation(), crate::character::rig::HEAD_RADIUS)
+                        segment_hits_sphere(start, end, HEAD_PROBE_RADIUS, head_gt.translation(), crate::character::rig::HEAD_RADIUS)
                     });
                 damage_writer.write(DamageEvent {
                     target: hit.entity,
@@ -1693,7 +1724,7 @@ In `move_projectiles`:
 - [ ] **Step 3: Run the tests**
 
 Run: `cargo test --quiet`
-Expected: all pass (72).
+Expected: all pass (74).
 
 - [ ] **Step 4: Commit**
 
@@ -1789,6 +1820,7 @@ pub fn handle_ragdoll(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut mesh_cache: ResMut<BlockyMeshes>,
     mut rig_materials: ResMut<BlockyMaterials>,
+    time: Res<Time>,
 ) {
     let mut rig = RigBuilder::new(&mut mesh_cache, &mut meshes, PaletteMaterials::new(&mut rig_materials, &mut materials));
     for event in vfx_reader.read() {
@@ -1798,8 +1830,9 @@ pub fn handle_ragdoll(
         }
         let Ok((gt, skin)) = dying.get(*entity) else { continue };
         let (_, rotation, translation) = gt.to_scale_rotation_translation();
-        // Cheap variety without an RNG dependency: alternate by entity index.
-        let sign = if entity.index() % 2 == 0 { 1.0 } else { -1.0 };
+        // Cheap randomness without an RNG dependency (bots keep their entity across
+        // respawns, so the entity index would make each bot always fall the same way).
+        let sign = if time.elapsed().subsec_micros() % 2 == 0 { 1.0 } else { -1.0 };
 
         let corpse = commands
             .spawn((
@@ -1844,7 +1877,7 @@ In `src/vfx/mod.rs`, inside the `Update` tuple, add `ragdoll::tick_corpses,` aft
 - [ ] **Step 4: Run the tests**
 
 Run: `cargo test --quiet`
-Expected: all pass (74).
+Expected: all pass (76).
 
 - [ ] **Step 5: Commit**
 
@@ -2222,7 +2255,8 @@ pub fn update_viewmodel(
     let Ok((motion, weapon, sprint, ads, respawning)) = player.single() else { return };
     let Ok((mut root, mut tf, mut vis)) = roots.single_mut() else { return };
 
-    *vis = if ads || respawning { Visibility::Hidden } else { Visibility::Inherited };
+    // set_if_neq: avoid re-triggering visibility propagation every frame.
+    vis.set_if_neq(if ads || respawning { Visibility::Hidden } else { Visibility::Inherited });
 
     root.recoil = if shot_fired(root.last_fire_timer, weapon.fire_timer) {
         1.0
@@ -2238,7 +2272,7 @@ pub fn update_viewmodel(
 
     for (arm, mut arm_vis) in &mut arms {
         if arm.left {
-            *arm_vis = if sprint.active { Visibility::Inherited } else { Visibility::Hidden };
+            arm_vis.set_if_neq(if sprint.active { Visibility::Inherited } else { Visibility::Hidden });
         }
     }
 }
@@ -2331,7 +2365,8 @@ git commit -m "feat(viewmodel): blocky first-person arms on an overlay camera"
 - [ ] **Step 1:** Use the `run` skill to launch the game and check each of the following. Fix and commit anything that fails.
   - **Arms:** the right arm shows at the bottom right in the hero's colors. It bobs while walking and kicks back and up on each shot. The left arm appears only while sprinting. The arms never clip into walls when you press against one. The HUD draws over them. There's no doubled bloom glow.
   - **Arm tuning:** if the arm framing is off, tune `RIGHT_SHOULDER`, `LEFT_SHOULDER`, `ARM_PITCH` and `ARM_YAW_IN` in `viewmodel.rs`.
-  - **Arm lighting:** if the arms look unlit or too dark, check that the light's `RenderLayers` took effect. If ambient is missing, copy the scene's ambient light setup onto the `ViewModelCamera`.
+  - **Arm lighting:** if the arms look unlit or too dark, check that the light's `RenderLayers` took effect. Ambient comes from `GlobalAmbientLight`. The `AmbientLight` entity in `map/mod.rs` is a `#[require(Camera)]` component, so on its own entity it lights nothing. That's a pre-existing quirk; leave it unless the arms look wrong. Putting the light on layers [0,1] adds one shadow-cascade pass for the viewmodel view; check the frame time didn't regress noticeably.
+  - **Tonemapping:** compare a screenshot with and without the arms (ADS hides them). The world's colors and brightness must not shift, because a third HDR camera on the same target must not re-tonemap the image.
   - **Phantom ADS:** as Phantom, right-click. The arms hide and the zoom looks consistent.
   - **Decoy:** as Phantom, press E. A translucent blocky Phantom walks on the ground facing its travel direction, with legs swinging.
   - **Thermal Sight:** as Phantom, press Q. Every bot cube turns cyan, the X-ray boxes follow the swinging limbs through walls, and everything restores when it expires.
