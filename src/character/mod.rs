@@ -2,6 +2,7 @@
 
 pub mod skin;
 pub mod rig;
+pub mod animation;
 
 use bevy::prelude::*;
 
