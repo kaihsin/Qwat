@@ -334,10 +334,10 @@ Manual: run the game; check bot walk swing, attack pose, head pitch, recoil; dec
 
 ### Delivery phases (for the implementation plan)
 
-1. **Phase A — rig core:** `character` module (skins, rig, animation), hero skin data, bots, headshot fix, corpse.
-2. **Phase B — consumers:** decoy, thermal sight, first-person arms + camera order change.
+1. **Phase A — rig core:** `character` module (skins, rig, animation), hero skin data, bots **with Thermal Sight in the same change**, headshot fix, corpse.
+2. **Phase B — consumers:** decoy, first-person arms + camera order change.
 
-Each phase leaves the game compiling and playable.
+Each phase leaves the game compiling and playable, and every commit keeps all existing features working. In particular, Thermal Sight is never broken on the branch.
 - No networking considerations.
 
 ---
@@ -365,7 +365,7 @@ These are implementation-level details. The behaviour is unchanged.
 - Recoil sign: the aiming arm sits at −90°, and recoil makes it **more negative** (the arm kicks upward): `arm_r = −90° − recoil × 20°`. Viewmodel kick pitch is `+10°` about camera X, which lifts the arm up.
 - For the headshot segment, `end = start + dir × (hit.distance + 0.8)`, not the full frame movement. This avoids crediting a head the projectile would only reach after passing through the body.
 - The first-person arm pivot starts at camera-space `(0.30, −0.38, −0.20)`, not `(0.35, −0.35, −0.5)`, so the cut shoulder face stays off-screen. Tune it in the manual check.
-- Between Task 7 and Task 12, Thermal Sight's highlight does nothing, because bots no longer have a root material. The game still runs; Task 12 restores it.
+- Thermal Sight moves into Phase A and ships in the same commit as the bot rig (Task 7), with an App-level regression test, so Thermal Sight never breaks on the branch.
 
 ### File map
 
@@ -392,7 +392,7 @@ These are implementation-level details. The behaviour is unchanged.
 
 ---
 
-## Chunk 1 — Phase A: rig core, bots, headshots, corpse
+## Chunk 1 — Phase A: rig core, bots + thermal, headshots, corpse
 
 ### Task 1: Skin data model + module wiring
 
@@ -1570,10 +1570,13 @@ git commit -m "feat(character): systems driving rig pivots from motion and bot a
 
 ---
 
-### Task 7: Bots wear the rig; move the HeadZone
+### Task 7: Bots wear the rig, HeadZone moves, and Thermal Sight goes per-cube (one commit)
+
+Removing the bot's root material breaks Thermal Sight, which swaps that material. So the thermal rewrite ships in the **same task and commit** as the bot change, and no commit on the branch has a broken Thermal Sight. A new App-level test guards the behaviour.
 
 **Files:**
 - Modify: `src/ai/bot.rs:1-110`, `src/player/controller.rs:156-162`
+- Modify: `src/heroes/abilities.rs` (`ThermalHighlight` doc, `ThermalXRayAssets`, `setup_thermal_xray_assets`, `tick_thermal_sight`, new `thermal_tests` module)
 
 - [ ] **Step 1: Change `spawn_bots`**
 
@@ -1612,16 +1615,173 @@ use crate::character::rig::{BlockyMaterials, BlockyMeshes, PaletteMaterials, Rig
 
 In `src/player/controller.rs`, change the HeadZone `Transform::from_xyz(0.0, 0.9, 0.0)` to `Transform::from_xyz(0.0, crate::character::rig::HEAD_CENTER_Y, 0.0)`.
 
-- [ ] **Step 3: Build and test**
+- [ ] **Step 3: Drop the capsule from `ThermalXRayAssets`**
+
+```rust
+#[derive(Resource)]
+pub struct ThermalXRayAssets {
+    pub material: Handle<ThermalXRayMaterial>,
+}
+
+pub fn setup_thermal_xray_assets(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<ThermalXRayMaterial>>,
+) {
+    commands.insert_resource(ThermalXRayAssets {
+        material: materials.add(ThermalXRayMaterial::default()),
+    });
+}
+```
+
+Update the `ThermalHighlight` doc comment to: `/// Added to each bot rig cube while Thermal Sight is active. Saves its original material.`
+
+- [ ] **Step 4: Rewrite `tick_thermal_sight` to work per rig cube**
+
+```rust
+pub fn tick_thermal_sight(
+    mut commands: Commands,
+    mut player_query: Query<(Entity, &mut ThermalSight), With<crate::player::controller::Player>>,
+    mut cube_query: Query<(Entity, &crate::character::rig::RigOwner, &mut MeshMaterial3d<StandardMaterial>), With<crate::character::rig::RigMesh>>,
+    bots: Query<(), With<crate::ai::bot::BotController>>,
+    pivot_query: Query<(Entity, &crate::character::rig::RigPivot, &ChildOf)>,
+    rig_roots: Query<&ChildOf, With<crate::character::rig::BlockyRig>>,
+    highlight_query: Query<&ThermalHighlight>,
+    assets: Option<Res<ThermalSightAssets>>,
+    xray_assets: Option<Res<ThermalXRayAssets>>,
+    xray_overlay_query: Query<Entity, With<ThermalXRayOverlay>>,
+    (mut rig_mesh_cache, mut meshes): (ResMut<crate::character::rig::BlockyMeshes>, ResMut<Assets<Mesh>>),
+    time: Res<Time>,
+) {
+    use crate::character::rig::PX;
+
+    let Ok((player_entity, mut sight)) = player_query.single_mut() else { return };
+    let Some(assets) = assets else { return };
+
+    sight.remaining = (sight.remaining - time.delta_secs()).max(0.0);
+
+    if !highlight_query.is_empty() && sight.remaining > 0.0 {
+        // Already highlighted, just ticking
+        return;
+    }
+
+    if highlight_query.is_empty() && sight.remaining > 0.0 {
+        // First frame: highlight every bot rig cube.
+        for (cube, owner, mut mat_handle) in &mut cube_query {
+            if !bots.contains(owner.0) { continue; }
+            commands.entity(cube).insert(ThermalHighlight { original: mat_handle.0.clone() });
+            mat_handle.0 = assets.highlight_material.clone();
+        }
+        // One X-ray box per bot body part (not per cube) so blended overlays don't pile up.
+        // Parented to the pivot so it follows the animated limb.
+        if let Some(xa) = xray_assets.as_ref() {
+            for (pivot_entity, pivot, pivot_parent) in &pivot_query {
+                let Ok(root_parent) = rig_roots.get(pivot_parent.parent()) else { continue };
+                if !bots.contains(root_parent.parent()) { continue; }
+                let overlay = commands.spawn((
+                    ThermalXRayOverlay,
+                    Mesh3d(rig_mesh_cache.get(&mut meshes, pivot.0.size_px())),
+                    MeshMaterial3d(xa.material.clone()),
+                    Transform::from_translation(pivot.0.cube_offset_px() * PX).with_scale(Vec3::splat(1.05)),
+                    Visibility::Inherited,
+                )).id();
+                commands.entity(pivot_entity).add_child(overlay);
+            }
+        }
+        return;
+    }
+
+    // Expired: restore all bot cubes
+    for (cube, _, mut mat_handle) in &mut cube_query {
+        if let Ok(highlight) = highlight_query.get(cube) {
+            mat_handle.0 = highlight.original.clone();
+            commands.entity(cube).remove::<ThermalHighlight>();
+        }
+    }
+    // Despawn all X-ray overlays
+    for overlay_entity in xray_overlay_query.iter() {
+        commands.entity(overlay_entity).despawn();
+    }
+    commands.entity(player_entity).remove::<ThermalSight>();
+}
+```
+
+- [ ] **Step 5: Add the Thermal Sight regression test**
+
+Append to the end of `src/heroes/abilities.rs`:
+
+```rust
+#[cfg(test)]
+mod thermal_tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use crate::character::rig::{BlockyMaterials, BlockyMeshes, PaletteMaterials, RigBuilder, RigMesh};
+    use crate::heroes::roster::soldier::SOLDIER;
+
+    #[test]
+    fn thermal_highlights_every_bot_cube_then_restores() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()));
+        app.init_asset::<Mesh>().init_asset::<StandardMaterial>().init_asset::<ThermalXRayMaterial>();
+        app.init_resource::<BlockyMeshes>().init_resource::<BlockyMaterials>();
+        let highlight = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        let xray = app.world_mut().resource_mut::<Assets<ThermalXRayMaterial>>().add(ThermalXRayMaterial::default());
+        app.insert_resource(ThermalSightAssets { highlight_material: highlight.clone() });
+        app.insert_resource(ThermalXRayAssets { material: xray });
+
+        let bot = app.world_mut()
+            .spawn((crate::ai::bot::BotController { target: None }, Transform::default()))
+            .id();
+        app.world_mut()
+            .run_system_once(move |mut commands: Commands,
+                                   mut mesh_cache: ResMut<BlockyMeshes>,
+                                   mut meshes: ResMut<Assets<Mesh>>,
+                                   mut cache: ResMut<BlockyMaterials>,
+                                   mut mats: ResMut<Assets<StandardMaterial>>| {
+                RigBuilder::new(&mut mesh_cache, &mut meshes, PaletteMaterials::new(&mut cache, &mut mats))
+                    .spawn_rig(&mut commands, bot, &SOLDIER.skins[0]);
+            })
+            .unwrap();
+        let player = app.world_mut()
+            .spawn((crate::player::controller::Player::default(), ThermalSight { remaining: 5.0 }))
+            .id();
+
+        let world = app.world_mut();
+        let originals: Vec<_> = world
+            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
+            .iter(world).map(|m| m.0.clone()).collect();
+        assert!(!originals.is_empty());
+
+        // Activate: every bot cube highlighted, one overlay per body part.
+        world.run_system_once(tick_thermal_sight).unwrap();
+        let active: Vec<_> = world
+            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
+            .iter(world).map(|m| m.0.clone()).collect();
+        assert!(active.iter().all(|h| *h == highlight), "every bot cube uses the highlight material");
+        assert_eq!(world.query::<&ThermalXRayOverlay>().iter(world).count(), 6);
+
+        // Expire: originals restored, overlays gone, ThermalSight removed.
+        world.get_mut::<ThermalSight>(player).unwrap().remaining = 0.0;
+        world.run_system_once(tick_thermal_sight).unwrap();
+        let restored: Vec<_> = world
+            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
+            .iter(world).map(|m| m.0.clone()).collect();
+        assert!(restored.iter().all(|h| *h != highlight));
+        assert_eq!(world.query::<&ThermalXRayOverlay>().iter(world).count(), 0);
+        assert!(world.get::<ThermalSight>(player).is_none());
+    }
+}
+```
+
+- [ ] **Step 6: Build and test**
 
 Run: `cargo test --quiet`
-Expected: all pass, with no new warnings in `bot.rs`. If the compiler reports `meshes`/`materials` as unused mut, they're still used by `rig`, so the bindings are fine.
+Expected: all pass (70). `thermal_highlights_every_bot_cube_then_restores` must pass. If the compiler reports `meshes`/`materials` as unused mut in `bot.rs`, they're still used by `rig`, so the bindings are fine.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 7: Commit (bots + thermal together)**
 
 ```bash
-git add src/ai/bot.rs src/player/controller.rs
-git commit -m "feat(bots): spawn blocky rig instead of capsule; HeadZone at visual head"
+git add src/ai/bot.rs src/player/controller.rs src/heroes/abilities.rs
+git commit -m "feat(bots): blocky rig instead of capsule; HeadZone at visual head; per-cube Thermal Sight"
 ```
 
 ---
@@ -1724,7 +1884,7 @@ In `move_projectiles`:
 - [ ] **Step 3: Run the tests**
 
 Run: `cargo test --quiet`
-Expected: all pass (74).
+Expected: all pass (75).
 
 - [ ] **Step 4: Commit**
 
@@ -1877,7 +2037,7 @@ In `src/vfx/mod.rs`, inside the `Update` tuple, add `ragdoll::tick_corpses,` aft
 - [ ] **Step 4: Run the tests**
 
 Run: `cargo test --quiet`
-Expected: all pass (76).
+Expected: all pass (77).
 
 - [ ] **Step 5: Commit**
 
@@ -1896,12 +2056,13 @@ git commit -m "feat(vfx): blocky corpse that topples over its feet; tag corpses 
   - The right arm points at you while a bot is targeting, the head tilts when you're above or below it, and the arm kicks on each shot.
   - Shooting a bot in the head shows the gold headshot marker. Shooting it in the torso doesn't.
   - Killed bots tip over stiffly and vanish after about 6 s.
+  - As Phantom, press Q (Thermal Sight). Every bot cube turns cyan, the X-ray boxes show through walls and follow the swinging limbs, and everything restores when it expires.
   - A respawned bot doesn't play a walk cycle while standing still.
-- [ ] **Step 2:** Report anything that looks wrong before starting Chunk 2. Expected regression: Thermal Sight shows no highlight until Task 12.
+- [ ] **Step 2:** Report anything that looks wrong before starting Chunk 2. There are no known regressions at this point.
 
 ---
 
-## Chunk 2 — Phase B: decoy, thermal sight, first-person arms
+## Chunk 2 — Phase B: decoy, first-person arms
 
 ### Task 11: Decoy uses the rig
 
@@ -1992,116 +2153,7 @@ git commit -m "feat(decoy): hologram blocky rig walking on the ground"
 
 ---
 
-### Task 12: Thermal Sight per part
-
-**Files:**
-- Modify: `src/heroes/abilities.rs` (`ThermalXRayAssets`, `setup_thermal_xray_assets`, `tick_thermal_sight`)
-
-- [ ] **Step 1: Drop the capsule from `ThermalXRayAssets`**
-
-```rust
-#[derive(Resource)]
-pub struct ThermalXRayAssets {
-    pub material: Handle<ThermalXRayMaterial>,
-}
-
-pub fn setup_thermal_xray_assets(
-    mut commands: Commands,
-    mut materials: ResMut<Assets<ThermalXRayMaterial>>,
-) {
-    commands.insert_resource(ThermalXRayAssets {
-        material: materials.add(ThermalXRayMaterial::default()),
-    });
-}
-```
-
-Update the `ThermalHighlight` doc comment to: `/// Added to each bot rig cube while Thermal Sight is active. Saves its original material.`
-
-- [ ] **Step 2: Rewrite `tick_thermal_sight`**
-
-```rust
-pub fn tick_thermal_sight(
-    mut commands: Commands,
-    mut player_query: Query<(Entity, &mut ThermalSight), With<crate::player::controller::Player>>,
-    mut cube_query: Query<(Entity, &crate::character::rig::RigOwner, &mut MeshMaterial3d<StandardMaterial>), With<crate::character::rig::RigMesh>>,
-    bots: Query<(), With<crate::ai::bot::BotController>>,
-    pivot_query: Query<(Entity, &crate::character::rig::RigPivot, &ChildOf)>,
-    rig_roots: Query<&ChildOf, With<crate::character::rig::BlockyRig>>,
-    highlight_query: Query<&ThermalHighlight>,
-    assets: Option<Res<ThermalSightAssets>>,
-    xray_assets: Option<Res<ThermalXRayAssets>>,
-    xray_overlay_query: Query<Entity, With<ThermalXRayOverlay>>,
-    (mut rig_mesh_cache, mut meshes): (ResMut<crate::character::rig::BlockyMeshes>, ResMut<Assets<Mesh>>),
-    time: Res<Time>,
-) {
-    use crate::character::rig::PX;
-
-    let Ok((player_entity, mut sight)) = player_query.single_mut() else { return };
-    let Some(assets) = assets else { return };
-
-    sight.remaining = (sight.remaining - time.delta_secs()).max(0.0);
-
-    if !highlight_query.is_empty() && sight.remaining > 0.0 {
-        // Already highlighted, just ticking
-        return;
-    }
-
-    if highlight_query.is_empty() && sight.remaining > 0.0 {
-        // First frame: highlight every bot rig cube.
-        for (cube, owner, mut mat_handle) in &mut cube_query {
-            if !bots.contains(owner.0) { continue; }
-            commands.entity(cube).insert(ThermalHighlight { original: mat_handle.0.clone() });
-            mat_handle.0 = assets.highlight_material.clone();
-        }
-        // One X-ray box per bot body part (not per cube) so blended overlays don't pile up.
-        // Parented to the pivot so it follows the animated limb.
-        if let Some(xa) = xray_assets.as_ref() {
-            for (pivot_entity, pivot, pivot_parent) in &pivot_query {
-                let Ok(root_parent) = rig_roots.get(pivot_parent.parent()) else { continue };
-                if !bots.contains(root_parent.parent()) { continue; }
-                let overlay = commands.spawn((
-                    ThermalXRayOverlay,
-                    Mesh3d(rig_mesh_cache.get(&mut meshes, pivot.0.size_px())),
-                    MeshMaterial3d(xa.material.clone()),
-                    Transform::from_translation(pivot.0.cube_offset_px() * PX).with_scale(Vec3::splat(1.05)),
-                    Visibility::Inherited,
-                )).id();
-                commands.entity(pivot_entity).add_child(overlay);
-            }
-        }
-        return;
-    }
-
-    // Expired: restore all bot cubes
-    for (cube, _, mut mat_handle) in &mut cube_query {
-        if let Ok(highlight) = highlight_query.get(cube) {
-            mat_handle.0 = highlight.original.clone();
-            commands.entity(cube).remove::<ThermalHighlight>();
-        }
-    }
-    // Despawn all X-ray overlays
-    for overlay_entity in xray_overlay_query.iter() {
-        commands.entity(overlay_entity).despawn();
-    }
-    commands.entity(player_entity).remove::<ThermalSight>();
-}
-```
-
-- [ ] **Step 3: Build and test**
-
-Run: `cargo test --quiet`
-Expected: all pass.
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add src/heroes/abilities.rs
-git commit -m "feat(thermal): highlight bot rig cubes and overlay per body part"
-```
-
----
-
-### Task 13: First-person arms
+### Task 12: First-person arms
 
 **Files:**
 - Create: `src/character/viewmodel.rs`
@@ -2360,7 +2412,7 @@ git commit -m "feat(viewmodel): blocky first-person arms on an overlay camera"
 
 ---
 
-### Task 14: Phase B manual check
+### Task 13: Phase B manual check
 
 - [ ] **Step 1:** Use the `run` skill to launch the game and check each of the following. Fix and commit anything that fails.
   - **Arms:** the right arm shows at the bottom right in the hero's colors. It bobs while walking and kicks back and up on each shot. The left arm appears only while sprinting. The arms never clip into walls when you press against one. The HUD draws over them. There's no doubled bloom glow.
@@ -2369,5 +2421,4 @@ git commit -m "feat(viewmodel): blocky first-person arms on an overlay camera"
   - **Tonemapping:** compare a screenshot with and without the arms (ADS hides them). The world's colors and brightness must not shift, because a third HDR camera on the same target must not re-tonemap the image.
   - **Phantom ADS:** as Phantom, right-click. The arms hide and the zoom looks consistent.
   - **Decoy:** as Phantom, press E. A translucent blocky Phantom walks on the ground facing its travel direction, with legs swinging.
-  - **Thermal Sight:** as Phantom, press Q. Every bot cube turns cyan, the X-ray boxes follow the swinging limbs through walls, and everything restores when it expires.
 - [ ] **Step 2:** Run `cargo test --quiet` a final time and report the pass count.
