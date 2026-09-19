@@ -11,6 +11,6 @@
 
 ## Review Loops
 
-- **Maximum 2 review rounds.** When running automated spec or plan review
-  loops, dispatch the reviewer at most twice. Fix issues from both rounds, then
-  proceed. Do not loop indefinitely chasing reviewer approval.
+- **Exactly 1 review round.** When running automated spec or plan review
+  loops, dispatch the reviewer once. Fix the issues it raises, then proceed
+  without re-dispatching. Do not loop chasing reviewer approval.
