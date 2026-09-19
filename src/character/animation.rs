@@ -2,7 +2,12 @@
 
 use bevy::prelude::*;
 
+use avian3d::prelude::LinearVelocity;
+
+use crate::ai::bot::BotController;
+use crate::character::rig::{BlockyRig, RigPivot, HEAD_CENTER_Y};
 use crate::character::skin::RigPart;
+use crate::weapons::hitscan::Weapon;
 
 /// Max limb swing at full speed.
 pub const MAX_SWING: f32 = std::f32::consts::FRAC_PI_4;
@@ -96,6 +101,72 @@ pub fn is_teleport(last: Vec3, pos: Vec3) -> bool {
     (pos - last).xz().length() > TELEPORT_DISTANCE
 }
 
+/// Advance each rig host's walk cycle.
+/// Physics bodies (bots, player) use `LinearVelocity`: avian moves them only on the
+/// 64 Hz fixed step with no interpolation, so per-frame position deltas would spike.
+/// The decoy has no velocity (moved by `tick_decoys` every frame), so it uses the delta.
+pub fn update_rig_motion(
+    time: Res<Time>,
+    mut query: Query<(&Transform, Option<&LinearVelocity>, &mut RigMotion)>,
+) {
+    let dt = time.delta_secs();
+    for (tf, velocity, mut motion) in &mut query {
+        let pos = tf.translation;
+        let Some(last) = motion.last_pos.replace(pos) else { continue };
+        if is_teleport(last, pos) {
+            motion.speed = 0.0;
+            continue;
+        }
+        if dt <= 0.0 {
+            continue;
+        }
+        let raw = match velocity {
+            Some(v) => v.0.xz().length(),
+            None => (pos - last).xz().length() / dt,
+        };
+        (motion.speed, motion.phase) = advance_motion(motion.speed, motion.phase, raw, dt);
+    }
+}
+
+/// Bots: aim the head at the target, raise the gun arm, and kick on each shot.
+pub fn update_bot_aim(
+    time: Res<Time>,
+    mut bots: Query<(&BotController, &Transform, &Weapon, &mut RigAim)>,
+    // All bots are on Red, so targets are never bots; revisit if bots get teams.
+    targets: Query<&Transform, Without<BotController>>,
+) {
+    let dt = time.delta_secs();
+    for (controller, tf, weapon, mut aim) in &mut bots {
+        let target = controller.target.and_then(|t| targets.get(t).ok());
+        aim.aiming = target.is_some();
+        aim.pitch = target
+            .map(|t| aim_pitch(t.translation - (tf.translation + Vec3::Y * HEAD_CENTER_Y)))
+            .unwrap_or(0.0);
+        aim.recoil = if shot_fired(aim.last_fire_timer, weapon.fire_timer) {
+            1.0
+        } else {
+            (aim.recoil - dt / RECOIL_TIME).max(0.0)
+        };
+        aim.last_fire_timer = weapon.fire_timer;
+    }
+}
+
+/// Rotate every rig pivot from its host's motion + aim. Hosts without either
+/// (e.g. corpses) get the neutral pose.
+pub fn apply_rig_pose(
+    hosts: Query<(Option<&RigMotion>, Option<&RigAim>)>,
+    roots: Query<&ChildOf, With<BlockyRig>>,
+    mut pivots: Query<(&RigPivot, &ChildOf, &mut Transform)>,
+) {
+    for (pivot, pivot_parent, mut tf) in &mut pivots {
+        let Ok(root_parent) = roots.get(pivot_parent.parent()) else { continue };
+        let Ok((motion, aim)) = hosts.get(root_parent.parent()) else { continue };
+        let base = motion.map(|m| walk_pose(m.phase, m.speed)).unwrap_or_default();
+        let pose = aim.map(|a| apply_aim(base, a)).unwrap_or(base);
+        tf.rotation = Quat::from_rotation_x(pose.angle(pivot.0));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +233,28 @@ mod tests {
         assert!(aim_pitch(Vec3::new(0.0, 1.0, 1.0)) < 0.0, "target above → look up (negative)");
         assert!(aim_pitch(Vec3::new(0.0, -1.0, 1.0)) > 0.0);
         assert!(close(aim_pitch(Vec3::new(3.0, 0.0, 4.0)), 0.0));
+    }
+
+    use bevy::ecs::system::RunSystemOnce;
+    use crate::character::rig::{BlockyRig, RigPivot};
+
+    #[test]
+    fn apply_rig_pose_rotates_pivots_from_host_motion() {
+        let mut world = World::new();
+        world
+            .spawn((RigMotion { speed: FULL_SWING_SPEED, phase: std::f32::consts::FRAC_PI_2, last_pos: None }, Transform::default()))
+            .with_children(|host| {
+                host.spawn((BlockyRig, Transform::default())).with_children(|root| {
+                    root.spawn((RigPivot(RigPart::LegL), Transform::default()));
+                    root.spawn((RigPivot(RigPart::Torso), Transform::default()));
+                });
+            });
+        world.run_system_once(apply_rig_pose).unwrap();
+
+        let mut q = world.query::<(&RigPivot, &Transform)>();
+        for (pivot, tf) in q.iter(&world) {
+            let expected = Quat::from_rotation_x(if pivot.0 == RigPart::LegL { MAX_SWING } else { 0.0 });
+            assert!(tf.rotation.abs_diff_eq(expected, 1e-4), "{:?}: {:?}", pivot.0, tf.rotation);
+        }
     }
 }
