@@ -1025,7 +1025,7 @@ pub fn charge_ultimate(
 mod thermal_tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use crate::character::rig::{BlockyMaterials, BlockyMeshes, PaletteMaterials, RigBuilder, RigMesh};
+    use crate::character::rig::{BlockyMaterials, BlockyMeshes, PaletteMaterials, RigBuilder, RigMesh, RigOwner};
     use crate::heroes::roster::soldier::SOLDIER;
 
     #[test]
@@ -1039,44 +1039,61 @@ mod thermal_tests {
         app.insert_resource(ThermalSightAssets { highlight_material: highlight.clone() });
         app.insert_resource(ThermalXRayAssets { material: xray });
 
+        let player = app.world_mut()
+            .spawn((crate::player::controller::Player::default(), ThermalSight { remaining: 5.0 }, Transform::default()))
+            .id();
         let bot = app.world_mut()
             .spawn((crate::ai::bot::BotController { target: None }, Transform::default()))
             .id();
+        // Bot rig plus a player-hosted rig, which Thermal Sight must leave alone.
         app.world_mut()
             .run_system_once(move |mut commands: Commands,
                                    mut mesh_cache: ResMut<BlockyMeshes>,
                                    mut meshes: ResMut<Assets<Mesh>>,
                                    mut cache: ResMut<BlockyMaterials>,
                                    mut mats: ResMut<Assets<StandardMaterial>>| {
-                RigBuilder::new(&mut mesh_cache, &mut meshes, PaletteMaterials::new(&mut cache, &mut mats))
-                    .spawn_rig(&mut commands, bot, &SOLDIER.skins[0]);
+                let mut rig = RigBuilder::new(&mut mesh_cache, &mut meshes, PaletteMaterials::new(&mut cache, &mut mats));
+                rig.spawn_rig(&mut commands, bot, &SOLDIER.skins[0]);
+                rig.spawn_rig(&mut commands, player, &SOLDIER.skins[0]);
             })
             .unwrap();
-        let player = app.world_mut()
-            .spawn((crate::player::controller::Player::default(), ThermalSight { remaining: 5.0 }))
-            .id();
+
+        // (cube, owner, material) sorted by cube entity, so snapshots line up
+        // even if archetype moves (ThermalHighlight insert/remove) reorder iteration.
+        fn snapshot(world: &mut World) -> Vec<(Entity, Entity, Handle<StandardMaterial>)> {
+            let mut v: Vec<_> = world
+                .query_filtered::<(Entity, &RigOwner, &MeshMaterial3d<StandardMaterial>), With<RigMesh>>()
+                .iter(world).map(|(e, o, m)| (e, o.0, m.0.clone())).collect();
+            v.sort_by_key(|(e, _, _)| *e);
+            v
+        }
+        fn owned_by(snap: &[(Entity, Entity, Handle<StandardMaterial>)], owner: Entity) -> Vec<(Entity, Handle<StandardMaterial>)> {
+            snap.iter().filter(|(_, o, _)| *o == owner).map(|(e, _, h)| (*e, h.clone())).collect()
+        }
 
         let world = app.world_mut();
-        let originals: Vec<_> = world
-            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
-            .iter(world).map(|m| m.0.clone()).collect();
-        assert!(!originals.is_empty());
+        let originals = snapshot(world);
+        let bot_originals = owned_by(&originals, bot);
+        let player_originals = owned_by(&originals, player);
+        assert!(!bot_originals.is_empty());
+        assert!(!player_originals.is_empty());
+        assert!(bot_originals.iter().all(|(_, h)| *h != highlight));
 
-        // Activate: every bot cube highlighted, one overlay per body part.
+        // Activate: every bot cube highlighted, one overlay per bot body part,
+        // player-owned cubes untouched.
         world.run_system_once(tick_thermal_sight).unwrap();
-        let active: Vec<_> = world
-            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
-            .iter(world).map(|m| m.0.clone()).collect();
-        assert!(active.iter().all(|h| *h == highlight), "every bot cube uses the highlight material");
+        let active = snapshot(world);
+        let bot_active = owned_by(&active, bot);
+        assert_eq!(bot_active.len(), bot_originals.len());
+        assert!(bot_active.iter().all(|(_, h)| *h == highlight), "every bot cube uses the highlight material");
+        assert_eq!(owned_by(&active, player), player_originals, "player rig keeps its own materials");
         assert_eq!(world.query::<&ThermalXRayOverlay>().iter(world).count(), 6);
 
-        // Expire: originals restored, overlays gone, ThermalSight removed.
+        // Expire: each cube gets back its own original, overlays gone, ThermalSight removed.
         world.get_mut::<ThermalSight>(player).unwrap().remaining = 0.0;
         world.run_system_once(tick_thermal_sight).unwrap();
-        let restored: Vec<_> = world
-            .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<RigMesh>>()
-            .iter(world).map(|m| m.0.clone()).collect();
-        assert!(restored.iter().all(|h| *h != highlight));
+        let restored = snapshot(world);
+        assert_eq!(restored, originals);
         assert_eq!(world.query::<&ThermalXRayOverlay>().iter(world).count(), 0);
         assert!(world.get::<ThermalSight>(player).is_none());
     }
