@@ -11,8 +11,23 @@ use crate::vfx::VfxEvent;
 pub const TOPPLE_TIME: f32 = 0.45;
 /// Rig origin is the capsule center; the feet are this far below it.
 const BODY_HALF_HEIGHT: f32 = 0.9;
+/// Half the torso's 4 px depth, so the lying torso/limbs rest flush on the floor;
+/// the 8 px head still dips ~2 px, accepted.
+const LIE_CLEARANCE: f32 = 2.0 * crate::character::rig::PX;
 
-/// A falling body. `sign` picks forward (+1) or backward (−1).
+/// Pivot and rig-root Y offsets for the corpse hierarchy: rotating the pivot at
+/// `pivot_y` tips the body over feet raised by `LIE_CLEARANCE` so it lies flush on
+/// the floor instead of sinking its centerline into it; the rig root sits at
+/// `root_y` inside the pivot so the upright body (before any rotation) is
+/// unchanged from the plain `BODY_HALF_HEIGHT` offset.
+pub fn corpse_offsets() -> (f32, f32) {
+    let pivot_y = -BODY_HALF_HEIGHT + LIE_CLEARANCE;
+    let root_y = BODY_HALF_HEIGHT - LIE_CLEARANCE;
+    (pivot_y, root_y)
+}
+
+/// A falling body. `sign` picks the fall direction: +1 falls forward (face-down),
+/// −1 backward.
 #[derive(Component)]
 pub struct Corpse {
     pub sign: f32,
@@ -64,12 +79,13 @@ pub fn handle_ragdoll(
                 Visibility::Visible,
             ))
             .id();
+        let (pivot_y, root_y) = corpse_offsets();
         let pivot = commands
-            .spawn((CorpsePivot, Transform::from_xyz(0.0, -BODY_HALF_HEIGHT, 0.0), Visibility::Inherited))
+            .spawn((CorpsePivot, Transform::from_xyz(0.0, pivot_y, 0.0), Visibility::Inherited))
             .id();
         commands.entity(corpse).add_child(pivot);
         let root = rig.spawn_rig(&mut commands, pivot, skin.0);
-        commands.entity(root).insert(Transform::from_xyz(0.0, BODY_HALF_HEIGHT, 0.0));
+        commands.entity(root).insert(Transform::from_xyz(0.0, root_y, 0.0));
     }
 }
 
@@ -99,6 +115,13 @@ mod tests {
         assert_eq!(topple_angle(0.0, 1.0), 0.0);
         assert!((topple_angle(TOPPLE_TIME, 1.0) - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
         assert!((topple_angle(5.0, -1.0) + std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+    }
+
+    #[test]
+    fn corpse_offsets_keep_upright_body_unchanged_and_raise_pivot() {
+        let (pivot_y, root_y) = corpse_offsets();
+        assert_eq!(pivot_y + root_y, 0.0);
+        assert_eq!(pivot_y, -0.9 + 2.0 * crate::character::rig::PX);
     }
 
     #[test]
