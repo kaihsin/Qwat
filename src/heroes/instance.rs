@@ -49,6 +49,8 @@ pub struct HeroInstance {
     pub abilities: AbilitySet,
     /// 0.0–100.0; ult usable at 100.
     pub ultimate_charge: f32,
+    /// Index into def.skins. Always 0 until a skin-select UI exists.
+    pub skin: usize,
 }
 
 impl HeroInstance {
@@ -68,7 +70,13 @@ impl HeroInstance {
             def,
             abilities: AbilitySet { e: e_slot, ult: ult_slot },
             ultimate_charge: 0.0,
+            skin: 0,
         }
+    }
+
+    /// The skin this hero wears; falls back to the default if the index is out of range.
+    pub fn skin(&self) -> &'static crate::character::skin::BlockySkin {
+        self.def.skins.get(self.skin).unwrap_or(&self.def.skins[0])
     }
 }
 
@@ -91,6 +99,7 @@ mod tests {
                 ult_duration: 6.0,
             },
             model_path: None,
+            skins: &crate::character::skin::TEST_SKINS,
         };
         let inst = HeroInstance::new(&HERO);
         assert_eq!(inst.abilities.e.cooldown_max, 15.0);
@@ -110,6 +119,7 @@ mod tests {
                 charge_duration: 0.4, charge_cooldown: 8.0,
             },
             model_path: None,
+            skins: &crate::character::skin::TEST_SKINS,
         };
         let inst = HeroInstance::new(&HERO);
         assert_eq!(inst.abilities.e.cooldown_max, 10.0);
@@ -126,11 +136,29 @@ mod tests {
                 decoy_duration: 3.0, decoy_speed: 3.5, e_cooldown: 12.0, thermal_duration: 5.0,
             },
             model_path: None,
+            skins: &crate::character::skin::TEST_SKINS,
         };
         let inst = HeroInstance::new(&HERO);
         assert_eq!(inst.abilities.e.cooldown_max, 12.0);
         assert_eq!(inst.abilities.e.duration, 3.0);
         assert_eq!(inst.abilities.ult.cooldown_max, 0.0);
         assert_eq!(inst.abilities.ult.duration, 5.0);
+    }
+
+    #[test]
+    fn skin_falls_back_to_default_when_out_of_range() {
+        static HERO: HeroDefinition = HeroDefinition {
+            name: "T", role: "T", max_hp: 100.0, move_speed: 5.0,
+            weapon: WeaponConfig { damage: 10.0, range: 50.0, fire_rate: 5.0, ammo: 10, reload_time: 1.0, pellets: 1 },
+            kit: HeroAbilityKit::Phantom {
+                decoy_duration: 3.0, decoy_speed: 3.5, e_cooldown: 12.0, thermal_duration: 5.0,
+            },
+            model_path: None,
+            skins: &crate::character::skin::TEST_SKINS,
+        };
+        let mut inst = HeroInstance::new(&HERO);
+        assert_eq!(inst.skin().id, "test.default");
+        inst.skin = 7;
+        assert_eq!(inst.skin().id, "test.default");
     }
 }

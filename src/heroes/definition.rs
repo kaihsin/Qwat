@@ -48,6 +48,8 @@ pub struct HeroDefinition {
     /// Path to the glTF scene, e.g. `"models/heroes/soldier.glb#Scene0"`.
     /// `None` = use capsule placeholder until art ships.
     pub model_path: Option<&'static str>,
+    /// Blocky skins for this hero; index 0 is the default. Never empty.
+    pub skins: &'static [crate::character::skin::BlockySkin],
 }
 
 #[cfg(test)]
@@ -71,6 +73,7 @@ mod tests {
                 ult_aim_range: 8.0, ult_duration: 5.0,
             },
             model_path: None,
+            skins: &crate::character::skin::TEST_SKINS,
         };
         assert!(TEST_HERO.model_path.is_none());
     }

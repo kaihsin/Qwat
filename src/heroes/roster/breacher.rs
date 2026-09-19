@@ -1,4 +1,30 @@
+use bevy::prelude::{Color, Vec3};
+use crate::character::skin::{Accessory, BlockyPalette, BlockySkin, RigPart};
 use crate::heroes::definition::{HeroAbilityKit, HeroDefinition, WeaponConfig};
+
+const STEEL: Color = Color::srgb(0.45, 0.48, 0.52);
+const STEEL_DARK: Color = Color::srgb(0.35, 0.37, 0.40);
+
+pub static BREACHER_SKINS: [BlockySkin; 1] = [BlockySkin {
+    id: "breacher.default",
+    name: "Default",
+    palette: BlockyPalette {
+        skin: Color::srgb(0.60, 0.42, 0.30),
+        shirt: STEEL,
+        sleeves: STEEL_DARK,
+        pants: Color::srgb(0.22, 0.22, 0.24),
+        boots: Color::srgb(0.12, 0.12, 0.12),
+        eyes: Color::srgb(0.10, 0.10, 0.15),
+    },
+    accessories: &[
+        Accessory { part: RigPart::Head, size_px: Vec3::new(9.0, 3.0, 9.0), offset_px: Vec3::new(0.0, 7.0, 0.0), color: STEEL },
+        // Crest
+        Accessory { part: RigPart::Head, size_px: Vec3::new(1.0, 2.0, 7.0), offset_px: Vec3::new(0.0, 9.0, 0.0), color: STEEL_DARK },
+        // Shoulder pads
+        Accessory { part: RigPart::ArmL, size_px: Vec3::new(5.0, 3.0, 5.0), offset_px: Vec3::new(0.0, 1.0, 0.0), color: STEEL },
+        Accessory { part: RigPart::ArmR, size_px: Vec3::new(5.0, 3.0, 5.0), offset_px: Vec3::new(0.0, 1.0, 0.0), color: STEEL },
+    ],
+}];
 
 pub static BREACHER: HeroDefinition = HeroDefinition {
     name: "Breacher",
@@ -24,4 +50,5 @@ pub static BREACHER: HeroDefinition = HeroDefinition {
         charge_cooldown: 8.0,
     },
     model_path: None,
+    skins: &BREACHER_SKINS,
 };
