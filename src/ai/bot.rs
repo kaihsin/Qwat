@@ -54,6 +54,7 @@ pub fn spawn_bots(
                 (
                     GameWorld,
                     BotController { target: None },
+                    crate::audio::footsteps::Footsteps::default(),
                     Team(TeamSide::Red),
                     DisplayName(name.to_string()),
                     RigidBody::Dynamic,

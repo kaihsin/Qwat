@@ -1478,15 +1478,19 @@ mod tests {
     /// remainder must carry, so cadence does not drift with frame rate.
     #[test]
     fn one_long_frame_equals_many_short_ones() {
-        let (_, big) = advance_stride(0.0, 10.0, 1.0);
+        // 11 m, deliberately NOT a whole number of strides: summing 1100 small
+        // floats lands a hair under the exact total, so a boundary-aligned
+        // distance would make this knife-edge on rounding, not on the logic.
+        let (_, big) = advance_stride(0.0, 10.0, 1.1);
+        assert_eq!(big, 5, "long frame dropped strides");
 
         let (mut accum, mut small) = (0.0, 0);
-        for _ in 0..1000 {
+        for _ in 0..1100 {
             let (a, s) = advance_stride(accum, 10.0, 0.001);
             accum = a;
             small += s;
         }
-        assert_eq!(big, small, "long frame dropped strides");
+        assert_eq!(big, small, "frame rate changed the step count");
     }
 }
 ```

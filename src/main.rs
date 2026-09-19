@@ -26,9 +26,17 @@ pub enum AppState {
 
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins)
+        // Spatial audio attenuates by clamped inverse-square on *scaled* units
+        // (rodio `spatial.rs:66`). The default scale of 1.0 with a world in
+        // metres would put a sound 30 m away at gain 0.001 — inaudible. At 0.1,
+        // sound is full within 10 m and still audible across the arena.
+        .add_plugins(DefaultPlugins.set(bevy::audio::AudioPlugin {
+            default_spatial_scale: bevy::audio::SpatialScale::new(0.1),
+            ..default()
+        }))
         .add_plugins(bevy_hanabi::HanabiPlugin)
         .add_plugins(vfx::VfxPlugin)
+        .add_plugins(audio::SfxPlugin)
         .add_plugins(PhysicsPlugins::default())
         .add_plugins(EguiPlugin::default())
         .init_state::<AppState>()

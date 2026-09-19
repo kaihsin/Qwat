@@ -81,6 +81,7 @@ pub fn spawn_player(
                 Team(TeamSide::Blue),
                 DisplayName("You".to_string()),
                 Grounded::default(),
+                crate::audio::footsteps::Footsteps::default(),
                 RigidBody::Dynamic,
                 Collider::capsule(0.4, 1.0),
                 LockedAxes::ROTATION_LOCKED,
@@ -132,6 +133,11 @@ pub fn spawn_player(
             parent.spawn((
                 Camera3d::default(),
                 PlayerCamera::default(),
+                // Panning follows where the player looks, not where the body
+                // faces — hence on the camera child, not the player root.
+                // `SpatialListener::default()` is a *four-metre* ear gap
+                // (`bevy_audio/src/audio.rs:182`), absurd at metre scale.
+                bevy::audio::SpatialListener::new(0.2),
                 Transform::from_xyz(0.0, EYE_HEIGHT, 0.0),
                 Bloom {
                     intensity: 0.25,
