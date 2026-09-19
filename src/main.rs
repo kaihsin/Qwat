@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy_egui::EguiPlugin;
 
 mod ai;
+mod audio;
 mod character;
 mod game;
 mod heroes;

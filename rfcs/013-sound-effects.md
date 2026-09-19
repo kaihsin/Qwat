@@ -384,7 +384,7 @@ The gain, jitter, spatial-scale, ear-separation and stride constants are all fir
 **Tech Stack:** Rust (edition 2024), Bevy 0.18 (`bevy_audio` + re-exported rodio 0.20.1), avian3d 0.5.
 
 **Verification commands:**
-- Tests: `cargo test --lib audio`
+- Tests: `cargo test --bin game audio`
 - Full check: `cargo check`
 - Run: `cargo run`
 
@@ -487,7 +487,7 @@ mod audio;
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `cargo test --lib audio::synth`
+Run: `cargo test --bin game audio::synth`
 Expected: FAIL to compile — `cannot find type Pcg32 in this scope`.
 
 - [ ] **Step 3: Implement `Pcg32`**
@@ -549,7 +549,7 @@ impl Default for Pcg32 {
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `cargo test --lib audio::synth`
+Run: `cargo test --bin game audio::synth`
 Expected: PASS, 5 tests.
 
 - [ ] **Step 5: Commit**
@@ -613,7 +613,7 @@ fn finish_clamps_and_ramps() {
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cargo test --lib audio::synth`
+Run: `cargo test --bin game audio::synth`
 Expected: FAIL to compile — `cannot find function env_exp`.
 
 - [ ] **Step 3: Implement the primitives**
@@ -676,7 +676,7 @@ pub fn finish(samples: &mut [f32]) {
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `cargo test --lib audio::synth`
+Run: `cargo test --bin game audio::synth`
 Expected: PASS, 10 tests.
 
 - [ ] **Step 5: Commit**
@@ -774,7 +774,7 @@ fn noisy_generators_respond_to_seed() {
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cargo test --lib audio::synth`
+Run: `cargo test --bin game audio::synth`
 Expected: FAIL to compile — `cannot find function footstep`.
 
 - [ ] **Step 3: Implement the generators**
@@ -914,7 +914,7 @@ pub fn death(_seed: u64) -> Vec<f32> {
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `cargo test --lib audio::synth`
+Run: `cargo test --bin game audio::synth`
 Expected: PASS, 16 tests.
 
 If `generators_are_not_silent` fails for a sound, its `decay` is too aggressive for its duration — lower the decay rather than raising the gain, or the tail will clip.
@@ -995,7 +995,7 @@ pub mod synth;
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cargo test --lib audio::pcm`
+Run: `cargo test --bin game audio::pcm`
 Expected: FAIL to compile — `cannot find type PcmAudio`.
 
 - [ ] **Step 3: Implement the asset and decoder**
@@ -1097,7 +1097,7 @@ impl Decodable for PcmAudio {
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `cargo test --lib audio::pcm`
+Run: `cargo test --bin game audio::pcm`
 Expected: PASS, 4 tests.
 
 If `Source` complains about a missing or extra method, check the vendored trait and match it exactly:
@@ -1492,7 +1492,7 @@ mod tests {
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cargo test --lib audio::footsteps`
+Run: `cargo test --bin game audio::footsteps`
 Expected: FAIL to compile — `cannot find function advance_stride`.
 
 - [ ] **Step 3: Implement the pure core and the system**
@@ -1594,7 +1594,7 @@ pub fn tick_footsteps(
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `cargo test --lib audio::footsteps`
+Run: `cargo test --bin game audio::footsteps`
 Expected: PASS, 4 tests.
 
 - [ ] **Step 5: Attach the component at both spawn sites**
